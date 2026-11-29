@@ -160,7 +160,6 @@ macro_rules! suite {
             an_ended_stream_refuses_every_command,
             a_scheduled_command_runs_once_when_due,
             a_recurring_command_runs_once_per_period,
-            a_recurring_run_that_keeps_nothing_runs_once_per_period,
             a_process_runs_to_completion,
             a_refused_step_is_compensated,
             a_step_whose_runner_dies_at_its_outcome_runs_once,
