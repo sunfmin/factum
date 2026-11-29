@@ -340,6 +340,12 @@
     "source": "docs/adr/0007-projection-tables-are-declared.md:25",
     "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
   },
+  "da634dfe5670": {
+    "kind": "fixed-often",
+    "mark": "not",
+    "summary": "crates/conformance/src/scenarios.rs was changed by 4 fixes in 180 days, and no registered promise's check covers it",
+    "why": "The four fixes added or sped up scenarios that keep promises already registered with a test check, whose code truefit cannot see: a-writer-gives-up-after-1000-losses (factum#8, a_writer_that_loses_every_race_gives_up), taken-over-after-last-attempt-ends-unknown (factum#55, a_call_whose_lease_runs_out_on_every_attempt_ends_unknown made fast), renew-only-a-live-lease and work-rows-implied-by-events (f499aec, a_result_whose_lease_ran_out_meanwhile_is_refused, a_wake_while_a_runner_holds_the_process_is_not_lost), a-fault-stops-nothing-else (factum#93, a_dead_letter_whose_event_is_lost_is_a_fault). scenarios.rs is the test check itself, not code a model or [sim] code stands for."
+  },
   "dc144a0c10a4": {
     "mark": "promise",
     "sentence": "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters). An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there.",
