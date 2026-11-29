@@ -2454,6 +2454,43 @@ pub async fn a_dead_letter_another_version_left_is_not_retried<B: Backend>(b: &B
     );
 }
 
+pub async fn a_dead_letter_retry_that_loses_a_race_tries_again<B: Backend>(b: &B) {
+    let w = World::with_orders(
+        b,
+        OrderList {
+            fails_on: Some(13),
+            ..OrderList::default()
+        },
+    );
+    let e = w.engine("a");
+    let bad = place(&e, 13).await;
+    e.settle().await.unwrap();
+    place(&e, 14).await;
+    let dead = e.dead_letters("orders").await.unwrap()[0].event;
+
+    let (fixed, store) = w.flaky_with(w.shop(OrderList::default()), "fixed");
+    let other = w.engine("b");
+    store.race_on_batch(
+        "orders",
+        Box::pin(async move {
+            other.settle().await.unwrap();
+        }),
+    );
+    assert!(
+        fixed.retry_dead_letter("orders", dead).await.unwrap(),
+        "the batch read before b caught up is stale: retried, not given up"
+    );
+    assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
+    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 2);
+    assert!(
+        fixed
+            .row("orders", "orders", &bad.to_string())
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
 pub async fn a_dead_letter_whose_event_is_lost_is_a_fault<B: Backend>(b: &B) {
     let w = World::with_orders(
         b,
