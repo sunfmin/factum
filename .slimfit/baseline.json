@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 5632,
-      "test_lines": 5351,
+      "test_lines": 5355,
       "tests": 246,
       "failures": 0,
       "test_seconds": 2.64,
-      "covered_lines": 3655,
+      "covered_lines": 3659,
       "uncovered_lines": 100
     }
   },
@@ -335,20 +335,8 @@
     },
     {
       "suite": "rust",
-      "test": "factum-sqlite::conformance::a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_period",
-      "hash": "e303309be266a82d",
-      "reason": "Its same-shape group is not two tests that differ by literals: it is one scenario of scenarios.rs instantiated by suite! once per store (factum-conformance::memory, factum-sqlite::conformance), one body and no literal to tabulate. A table over stores would need one crate to depend on both stores, would run the same body per store (no CPU saved, so test_seconds could not fall), and would hide which store broke; every scenario runs on every store (CLAUDE.md). Its other_test is another guarantee with its own home in scenarios.rs (lib.rs: one scenario per guarantee), or the same scenario on the other store; they share world setup, not assertions."
-    },
-    {
-      "suite": "rust",
       "test": "factum-sqlite::conformance::a_refusal_that_loses_its_key_answers_what_the_key_holds",
       "hash": "95a5a57d43dcdd9c",
-      "reason": "Its same-shape group is not two tests that differ by literals: it is one scenario of scenarios.rs instantiated by suite! once per store (factum-conformance::memory, factum-sqlite::conformance), one body and no literal to tabulate. A table over stores would need one crate to depend on both stores, would run the same body per store (no CPU saved, so test_seconds could not fall), and would hide which store broke; every scenario runs on every store (CLAUDE.md). Its other_test is another guarantee with its own home in scenarios.rs (lib.rs: one scenario per guarantee), or the same scenario on the other store; they share world setup, not assertions."
-    },
-    {
-      "suite": "rust",
-      "test": "factum-conformance::memory::a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_period",
-      "hash": "e303309be266a82d",
       "reason": "Its same-shape group is not two tests that differ by literals: it is one scenario of scenarios.rs instantiated by suite! once per store (factum-conformance::memory, factum-sqlite::conformance), one body and no literal to tabulate. A table over stores would need one crate to depend on both stores, would run the same body per store (no CPU saved, so test_seconds could not fall), and would hide which store broke; every scenario runs on every store (CLAUDE.md). Its other_test is another guarantee with its own home in scenarios.rs (lib.rs: one scenario per guarantee), or the same scenario on the other store; they share world setup, not assertions."
     },
     {
@@ -521,12 +509,6 @@
       "test": "factum-sealed::conformance::a_call_that_fails_for_now_is_tried_again_then_given_up",
       "hash": "2701002fe8af2bcb",
       "reason": "Checks the retry backoff (no call at 999ms, one at 1000ms, the tick counting it), completion on the third call, and a third busy answer ending Failed(busy) with the order placed. a_retry_whose_lease_ran_out_meanwhile_changes_nothing checks that a release under a lost lease makes nothing due: no backoff, tick-count or give-up assertion maps."
-    },
-    {
-      "suite": "rust",
-      "test": "factum-sealed::conformance::a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_period",
-      "hash": "e303309be266a82d",
-      "reason": "Checks a recurring run crashed at its outcome records RecurringRan once per period for each OUTCOMES row and pays as the row says. a_schedule_whose_runner_dies_at_its_outcome_runs_once checks ScheduleRan on a schedule stream: recurring keys and streams are another mechanism, no assertion maps."
     },
     {
       "suite": "rust",
@@ -737,6 +719,24 @@
       "test": "factum-sealed::conformance::old_events_are_read_in_their_current_shape",
       "hash": "c4f17751be13a530",
       "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed, factum-conformance::memory, factum-sqlite), one body and no literal to tabulate; a table over stores runs the same body per store (no CPU saved, test_seconds cannot fall) and hides which store broke; every scenario runs on every store (CLAUDE.md)"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_schedule_whose_runner_dies_at_its_outcome_runs_once",
+      "hash": "a8b88b9c1c7e8c05",
+      "reason": "Its group is this one scenario instantiated by suite! once per store (sealed, memory), one body and no literal to tabulate; every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_worker_claims_heartbeats_and_finishes_a_task",
+      "hash": "15e318817b5abcf9",
+      "reason": "Checks the happy path: attempt 1 with the order as input, a heartbeat inside the lease keeps it, finish completes. a_task_whose_lease_ran_out_is_taken_over lets the lease run out (attempt 2, taken_over, lease_lost): attempt 1, the input and a renewal there do not map, and the setups conflict (one renews before the lease runs out, the other lets it run out); as kept on the other stores"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_projection_that_stops_holds_until_rebuilt",
+      "hash": "d91dc04f991a769c",
+      "reason": "two_projectors_apply_each_event_once uses OnFailure's default (dead-letter, go on) under a race; this scenario needs OnFailure::Stop and a rebuild under a new version (rows held after the dead letter, then 3 rows and none dead): no assertion maps, and folding it changes the policy the other checks"
     }
   ],
   "kept_files": [
@@ -783,8 +783,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 125,
-      "test_seconds": 10.779
+      "uncovered_lines": 121,
+      "test_seconds": 9.966
     }
   }
 }

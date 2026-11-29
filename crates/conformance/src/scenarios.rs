@@ -525,46 +525,6 @@ fn pays<B: Backend>(w: &World<'_, B>, o: Uuid) -> factum::Model {
     })
 }
 
-pub async fn a_recurring_run_that_keeps_nothing_runs_once_per_period<B: Backend>(b: &B) {
-    let w = World::new(b);
-    // A run refused, and a run that writes nothing, each on its own order.
-    let commands = ["order.pay", "order.pay_when_placed"];
-    let orders = commands.map(|_| id());
-    let mut model = w.shop(OrderList::default());
-    for (command, o) in commands.iter().zip(orders) {
-        model = model.recurring(Recurring {
-            name: format!("shop.{}", command.trim_start_matches("order.")),
-            command: (*command).into(),
-            params: json!({ "order": o, "charge": "cash" }),
-            every_seconds: 60,
-            offset_seconds: 0,
-        });
-    }
-    let e = w.engine_with(model, "a");
-    e.settle().await.unwrap();
-    // Placed after its run kept nothing, the order is not paid this period,
-    // however many ticks come.
-    for o in orders {
-        e.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-            .await
-            .unwrap();
-    }
-    for _ in 0..5 {
-        w.advance(10_000);
-        e.settle().await.unwrap();
-    }
-    for (command, o) in commands.iter().zip(orders) {
-        assert_eq!(status(&e, o).await, "placed", "{command}");
-    }
-    w.advance(10_000);
-    e.settle().await.unwrap();
-    e.settle().await.unwrap();
-    for (command, o) in commands.iter().zip(orders) {
-        assert_eq!(status(&e, o).await, "paid", "{command}");
-        assert_eq!(count(&e, o, "OrderPaid").await, 1, "{command}");
-    }
-}
-
 // ---- processes and actions ----
 
 pub async fn a_process_runs_to_completion<B: Backend>(b: &B) {
@@ -749,6 +709,12 @@ pub async fn a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_peri
         assert_eq!(kinds(&ran), ["RecurringRan"], "{command}");
         assert_eq!(applied(&ran[0].data), ok, "{command}: {}", ran[0].data);
         assert_eq!(count(&a, o, "OrderPaid").await, paid, "{command}");
+        // The next period runs it again, on the order placed now: paid once.
+        w.advance(30_000);
+        a.settle().await.unwrap();
+        a.settle().await.unwrap();
+        assert_eq!(status(&a, o).await, "paid", "{command}: next period");
+        assert_eq!(count(&a, o, "OrderPaid").await, 1, "{command}: next period");
     }
 }
 
