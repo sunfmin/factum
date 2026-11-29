@@ -1,7 +1,4 @@
 {
-  "factorium.toml": {
-    "local_refs": 1
-  },
   "models/ExactlyOnce.tla": {
     "local_refs": 1
   }

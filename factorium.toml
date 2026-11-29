@@ -17,7 +17,7 @@ regenerated = [".docfit/baseline.json", ".slimfit/baseline.json"]
 # no `truefit --version`.
 # No steps: no check here is too slow for the gates. Measured 2026-11-20 at
 # background priority: `next --all --fresh` 102s, `next --all --sample 5`
-# 428s at load 16-19 (factum#17).
+# 428s at load 16-19.
 [idle]
 tasks = "slimfit --version && docfit --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all"
 every = 86400
