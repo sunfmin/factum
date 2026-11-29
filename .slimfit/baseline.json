@@ -779,6 +779,14 @@
       "commits_90d": 15,
       "commits_total": 15,
       "reason": "Already deep: it is the Store contract (one trait, one transaction per method) plus the decisions every store must make alike (check_unit, check_batch, apply_op, claim_row/wake_row/release_row, read_answer, table_rows/drop_rows), each a small pure function used by all three stores (memory, sealed, sqlite), as ADR 0010/0011 put them here. Its 90-day churn is rules moving out of the stores into this one home (factum#14, #15, #40, #42, #43, #90), the direction one-home-per-rule wants; no pass-through, no shallow wrapper, no test reaches past it (tests are conformance scenarios only). Splitting it would scatter one contract over files without hiding anything."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/store/src/memory.rs",
+      "prod_lines": 323,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "One implementation of the Store trait behind its seam, one lock, each method one critical section. The rules every store shares (check_unit, check_batch, claim_row/wake_row/release_row, read_answer, table_rows/drop_rows) are already the store crate's, and most of its 90-day churn was moving them there (factum#14, #15, #40, #90). The rest is this store's own state. Which rows a claim may take is each store's own query by ADR 0010 (Postgres needs SKIP LOCKED), so the claimable predicate stays here. No pass-through, no test reaches past the trait: the conformance suite drives it through the engine."
     }
   ],
   "measured": {
