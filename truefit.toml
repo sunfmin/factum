@@ -139,7 +139,7 @@ check = ["test"] # a_step_run_but_not_recorded_is_replayed_not_repeated, a_wake_
 name = "a-fault-stops-nothing-else"
 says = "A tick runs every loop over every item even when one faults (its code cannot read an event, a state or a row). An event the engine cannot dispatch — start the processes it starts, answer the waits on it — becomes a **dead letter** of the dispatch checkpoint `factum.dispatch`, read and retried as a projection's are."
 source = "docs/adr/0009-a-fault-sets-one-item-aside-not-the-tick.md:5"
-check = ["test"] # an_event_that_cannot_be_dispatched_stops_nothing_else, a_process_that_faults_stops_no_other
+check = ["test"] # an_event_that_cannot_be_dispatched_stops_nothing_else, a_process_that_faults_stops_no_other, a_dead_letter_whose_event_is_lost_is_a_fault
 
 [[promise]]
 name = "only-a-store-error-ends-the-tick"
@@ -184,7 +184,7 @@ why = "the scenarios run a lease out by hand on every store; across orders the s
 name = "projection-batch-all-or-none"
 says = "A batch is one move of a projection — rows, new dead letters, retried dead letters removed, checkpoint — all of it or none: `Stale` unless the checkpoint is where the batch began and every dead letter it removes is there, `Undeclared` if a row op names a table the projection was not built with."
 source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:6"
-check = ["test"] # two_projectors_apply_each_event_once, every_store_refuses_rows_of_an_undeclared_table, a_dead_letter_retried_with_fixed_code_is_projected
+check = ["test"] # two_projectors_apply_each_event_once, every_store_refuses_rows_of_an_undeclared_table, a_dead_letter_retried_with_fixed_code_is_projected, a_dead_letter_retry_that_loses_a_race_tries_again
 
 [[promise]]
 name = "undecodable-row-is-an-error"
