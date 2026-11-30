@@ -259,7 +259,8 @@ printed_at_most_once == \A o \in O : orders[o].printed <= 1
 unknown_never_done ==
     \A o \in O : /\ P(o, "checkout").steps.charge = "ok" => orders[o].charged = 1
                  /\ P(o, "receipt").steps.print = "ok" => orders[o].printed = 1
-\* No step is recorded failed whose call was made (factum#30).
+\* No step is recorded failed whose call was made: a lease run out on the
+\* last attempt ends Unknown, not Failed (ADR 0005).
 failed_never_done ==
     \A o \in O : /\ P(o, "checkout").steps.charge = "failed" => orders[o].charged = 0
                  /\ P(o, "receipt").steps.print = "failed" => orders[o].printed = 0
