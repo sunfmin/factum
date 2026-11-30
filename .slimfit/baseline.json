@@ -737,6 +737,18 @@
       "test": "factum-sealed::conformance::a_projection_that_stops_holds_until_rebuilt",
       "hash": "d91dc04f991a769c",
       "reason": "two_projectors_apply_each_event_once uses OnFailure's default (dead-letter, go on) under a race; this scenario needs OnFailure::Stop and a rebuild under a new version (rows held after the dead letter, then 3 rows and none dead): no assertion maps, and folding it changes the policy the other checks"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_period",
+      "hash": "8cfdc90ead276ea8",
+      "reason": "same scenario instantiated by suite! on each store (memory vs sqlite): the rows differ in backend, not literals, and each runs its own store's code; ADR/CLAUDE.md require every scenario on every store"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_dead_letter_retry_that_loses_a_race_tries_again",
+      "hash": "7d604d8c7155e90e",
+      "reason": "its key assertion (a retry whose batch went stale to a racing runner is retried, not given up) maps to nothing in a_dead_letter_retried_with_fixed_code_is_projected, and its Flaky race_on_batch setup conflicts: folding it in would race that test's retry and change what it checks"
     }
   ],
   "kept_files": [
