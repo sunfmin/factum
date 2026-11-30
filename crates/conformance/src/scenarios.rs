@@ -1670,6 +1670,22 @@ pub async fn a_process_that_faults_stops_no_other<B: Backend>(b: &B) {
     );
 }
 
+pub async fn a_process_its_model_no_longer_declares_ends_stuck<B: Backend>(b: &B) {
+    let w = World::new(b);
+    // A deploy that drops the label process while one is still running.
+    let p = id();
+    w.engine("old")
+        .start("label", p, json!({ "order": id() }), ann())
+        .await
+        .unwrap();
+    let new = w.engine_with(with_tasks(|m| m), "new");
+    new.settle().await.unwrap();
+    assert_eq!(
+        new.process(p).await.unwrap().finished,
+        Some(Finished::Stuck("no process label declared".into()))
+    );
+}
+
 pub async fn a_store_error_ends_the_tick_and_a_fault_does_not<B: Backend>(b: &B) {
     let mut made = Vec::new();
     for call in Call::ALL {
