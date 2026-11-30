@@ -787,6 +787,14 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "One implementation of the Store trait behind its seam, one lock, each method one critical section. The rules every store shares (check_unit, check_batch, claim_row/wake_row/release_row, read_answer, table_rows/drop_rows) are already the store crate's, and most of its 90-day churn was moving them there (factum#14, #15, #40, #90). The rest is this store's own state. Which rows a claim may take is each store's own query by ADR 0010 (Postgres needs SKIP LOCKED), so the claimable predicate stays here. No pass-through, no test reaches past the trait: the conformance suite drives it through the engine."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/engine/src/projector.rs",
+      "prod_lines": 340,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Already deep: one module owns the projection lifecycle (currency, rebuild, catch-up, reads, dead-letter retry) behind a small interface — follow/project for the loops, query/rows/row/dead_letters/retry_dead_letter for readers — and hides the rule that only tick makes a projection current. Its 5 commits in 90 days were the consolidation into it (factum#6, #7, #8, #13: one projector, Keeper, one catch-up loop for dispatch too); splitting it would spread one concept again. Tests reach it only through the engine's public API (conformance scenarios)."
     }
   ],
   "measured": {
