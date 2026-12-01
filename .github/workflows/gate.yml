@@ -1,14 +1,45 @@
+# Runs ./gate.sh whole, as the host does. The fits (docfit, slimfit,
+# truefit) ship for macOS only, so the gate runs on macOS. Their versions
+# are the formulae of sunfmin/homebrew-tap at TAP_REV, the one pin here:
+# to move them, set TAP_REV to a later tap commit.
 name: gate
 on:
   push:
   pull_request:
+env:
+  TAP_REV: 046a17aceaea533d3eaea2bab4913d5143409e66
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
+      # slimfit and truefit read history: a change is taken against its
+      # merge base with origin/HEAD.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git remote set-head origin --auto
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: rustfmt, clippy, llvm-tools-preview
+          targets: x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
+      # slimfit's Rust preset runs the tests under nextest and llvm-cov.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.151,cargo-llvm-cov@0.9.1
+      # TLC, which `truefit model` runs, needs java 11 or later.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install the fits from the tap at TAP_REV
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          brew tap sunfmin/tap
+          git -C "$(brew --repo sunfmin/tap)" fetch -q origin "$TAP_REV"
+          git -C "$(brew --repo sunfmin/tap)" checkout -q "$TAP_REV"
+          brew install sunfmin/tap/docfit sunfmin/tap/slimfit sunfmin/tap/truefit
+          docfit --version && slimfit --version && truefit --version
       - run: ./gate.sh
