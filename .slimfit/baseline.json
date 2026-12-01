@@ -819,6 +819,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Already deep: one module owns the projection lifecycle (currency, rebuild, catch-up, reads, dead-letter retry) behind a small interface — follow/project for the loops, query/rows/row/dead_letters/retry_dead_letter for readers — and hides the rule that only tick makes a projection current. Its 5 commits in 90 days were the consolidation into it (factum#6, #7, #8, #13: one projector, Keeper, one catch-up loop for dispatch too); splitting it would spread one concept again. Tests reach it only through the engine's public API (conformance scenarios)."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/sealed/src/file.rs",
+      "prod_lines": 308,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep already: the crate sees four calls (Sealed::open, read, write, Tx::emit) and behind them sit the whole of ADR 0021: header with key check, sealed records with file-id+index AAD, the OS lock on <file>.lock, replaced-file detection by id, torn-tail tolerance and cut-off, and compaction under a new id. Tests cross only the Store API (conformance). Splitting the record codec or compaction out would leak the cipher, file id and index across a new seam for no second user: lines moved, not depth gained. Churn is the module's creation (factum#86) and owner-only opens (factum#87/#88), whose policy already lives in access.rs."
     }
   ],
   "measured": {
