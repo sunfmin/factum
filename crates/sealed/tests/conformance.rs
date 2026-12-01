@@ -41,8 +41,8 @@ factum_conformance::suite!(Sealed);
 use std::process::Command;
 
 use factum::{Store, StoreError};
-use factum_core::{Instant, Position, StreamId, Uuid, Version, WorkKind};
-use factum_store::{Append, Unit};
+use factum_core::{Instant, Position, StreamId, Uuid, Version, Work, WorkChange, WorkKind};
+use factum_store::{Append, Claim, Unit};
 use serde_json::json;
 
 /// Appends one event to `stream`, expected at `version`.
@@ -222,6 +222,19 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         note(&store, &s, i as u64, data.clone()).await;
     }
     let (id, lease) = claimed_row(&store, 3_000).await;
+    // tokyo's deliveries held until 1000, a pace only the state keeps.
+    let mut paced = Work::new(WorkKind::Task, Uuid::now_v7(), "deliver", Instant(0));
+    paced.ordering_key = Some("tokyo".into());
+    let pace = WorkChange::Pace {
+        name: "deliver".into(),
+        key: "tokyo".into(),
+        not_before: Instant(1_000),
+    };
+    let unit = Unit {
+        work: vec![WorkChange::Put(paced), pace],
+        ..Unit::default()
+    };
+    store.commit(unit).await.unwrap();
     // Each renew writes the whole row again, over 3 KB: 100 of them write
     // over 300 KB the file does not keep.
     let (mut largest, mut last, mut shrank) = (0, 0, 0);
@@ -249,7 +262,22 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         assert_eq!(log(handle).await, events);
         let held = handle.work(WorkKind::Task, id).await.unwrap().unwrap();
         assert_eq!(held.lease_until, Some(Instant(100)));
+        assert!(deliver(handle, 999).await.is_empty(), "tokyo is paced");
     }
+    assert_eq!(deliver(&fresh, 1_000).await.len(), 1, "paced until 1000");
+}
+
+/// Claims the deliveries due at `now`.
+async fn deliver(store: &SealedStore, now: i64) -> Vec<Work> {
+    let claim = Claim {
+        kind: WorkKind::Task,
+        names: Some(vec!["deliver".into()]),
+        now: Instant(now),
+        holder: "b".into(),
+        lease_ms: 1,
+        limit: 1,
+    };
+    store.claim(claim).await.unwrap()
 }
 
 #[tokio::test]
