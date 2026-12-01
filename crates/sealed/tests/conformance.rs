@@ -414,11 +414,11 @@ async fn its_files_are_owner_only_made_tightened_and_compacted() {
     assert_eq!(modes(&path), want, "compacted");
 }
 
-/// The access list of each file in `path`'s directory named after it, as
-/// SDDL, with the file owner's SID in its first entry written `OWNER`.
+/// Each file in `path`'s directory named after it, with its owner and its
+/// access list as SDDL: `P` if protected, then its entries sorted, each once.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn acls(path: &std::path::Path) -> Vec<(String, String)> {
+fn acls(path: &std::path::Path) -> Vec<(String, String, String)> {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::null_mut;
     use windows_sys::Win32::Foundation::LocalFree;
@@ -471,15 +471,41 @@ fn acls(path: &std::path::Path) -> Vec<(String, String)> {
             let (owner, dacl) = sddl.strip_prefix("O:").unwrap().split_once("D:").unwrap();
             let (flags, aces) = dacl.split_at(dacl.find('(').unwrap_or(dacl.len()));
             let protected = if flags.contains('P') { "P" } else { "" };
-            let aces = aces.replacen(&format!(";{owner})"), ";OWNER)", 1);
             (
                 e.file_name().into_string().unwrap(),
-                format!("{protected}{aces}"),
+                owner.to_string(),
+                format!("{protected}{}", sorted(aces)),
             )
         })
         .collect();
     acls.sort();
     acls
+}
+
+/// SDDL entries `(…)(…)` sorted, each once.
+#[cfg(windows)]
+fn sorted(aces: &str) -> String {
+    let set: std::collections::BTreeSet<_> = aces.split_inclusive(')').collect();
+    set.into_iter().collect()
+}
+
+/// Asserts each of `path`'s files is owner-only as ADR 0021 promises: a
+/// protected list granting full control to its owner, SYSTEM and the
+/// Administrators group, and to no one else. Where the owner is the
+/// Administrators group (an elevated process's default), Windows keeps the
+/// two grants as one entry.
+#[cfg(windows)]
+fn assert_owner_only(path: &std::path::Path, when: &str) {
+    let name = path.file_name().unwrap().to_str().unwrap().to_string();
+    let files: Vec<_> = acls(path).into_iter().map(|(f, ..)| f).collect();
+    assert_eq!(files, [name.clone(), format!("{name}.lock")], "{when}");
+    for (file, owner, acl) in acls(path) {
+        let promised = format!(
+            "P{}",
+            sorted(&format!("(A;;FA;;;{owner})(A;;FA;;;SY)(A;;FA;;;BA)"))
+        );
+        assert_eq!(acl, promised, "{when}: {file} owned by {owner}");
+    }
 }
 
 /// Sets `file`'s access list to one inherited and open to everyone.
@@ -534,23 +560,20 @@ fn widen(file: &std::path::Path) {
 #[tokio::test]
 async fn its_files_are_owner_only_made_tightened_and_compacted_on_windows() {
     let path = new_path();
-    let name = path.file_name().unwrap().to_str().unwrap().to_string();
-    let acl = "P(A;;FA;;;OWNER)(A;;FA;;;SY)(A;;FA;;;BA)".to_string();
-    let want = vec![(name.clone(), acl.clone()), (format!("{name}.lock"), acl)];
     let store = SealedStore::open(&path, KEY).unwrap();
     let (id, lease) = claimed_row(&store, 300).await;
-    assert_eq!(acls(&path), want, "made");
+    assert_owner_only(&path, "made");
     drop(store);
-    for (file, _) in &want {
-        widen(&path.with_file_name(file));
+    for (file, ..) in acls(&path) {
+        widen(&path.with_file_name(&file));
         assert!(
             acls(&path)
                 .iter()
-                .any(|(f, a)| f == file && !a.starts_with('P'))
+                .any(|(f, _, a)| *f == file && !a.starts_with('P'))
         );
     }
     let store = SealedStore::open(&path, KEY).unwrap();
-    assert_eq!(acls(&path), want, "tightened at open");
+    assert_owner_only(&path, "tightened at open");
     let mut last = 0;
     for i in 1.. {
         let renewed = store.renew(WorkKind::Task, id, lease, Instant(0), Instant(i));
@@ -561,7 +584,7 @@ async fn its_files_are_owner_only_made_tightened_and_compacted_on_windows() {
         }
         last = size;
     }
-    assert_eq!(acls(&path), want, "compacted");
+    assert_owner_only(&path, "compacted");
 }
 
 #[cfg(windows)]
