@@ -761,6 +761,18 @@
       "test": "factum-sqlite::conformance::a_process_its_model_no_longer_declares_ends_stuck",
       "hash": "f3458827ca085895",
       "reason": "same scenario instantiated by suite! on each store (sqlite vs memory): the rows differ in backend, not literals, and each runs its own store's code; CLAUDE.md requires every scenario on every store"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::its_files_are_owner_only_made_tightened_and_compacted",
+      "hash": "f9a1e22946f22ea1",
+      "reason": "No assertion maps: it checks file modes (made, tightened at open, compacted), which the compaction test never asserts; folding them in needs drop, widen and reopen, which changes what the compaction test's live handles check, and it is unix-only beside a windows twin"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_record_out_of_its_place_is_an_error_naming_it",
+      "hash": "c6b18d5466eac699",
+      "reason": "No assertion maps: it checks that a swapped record is refused as out of place (record 0), a different check from a flipped byte (record 1); the two corruptions cannot share one file, as open names only the first fault, so a merge saves no setup and hides which check failed"
     }
   ],
   "kept_files": [
