@@ -827,6 +827,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep already: the crate sees four calls (Sealed::open, read, write, Tx::emit) and behind them sit the whole of ADR 0021: header with key check, sealed records with file-id+index AAD, the OS lock on <file>.lock, replaced-file detection by id, torn-tail tolerance and cut-off, and compaction under a new id. Tests cross only the Store API (conformance). Splitting the record codec or compaction out would leak the cipher, file id and index across a new seam for no second user: lines moved, not depth gained. Churn is the module's creation (factum#86) and owner-only opens (factum#87/#88), whose policy already lives in access.rs."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/core/src/process.rs",
+      "prod_lines": 240,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Deep enough: one concept (what a process asks for, its stream's events, the pure fold and advance) behind a small interface the engine uses as is; Next's constructors hide the serialize-or-stuck rule, advance hides the stuck checks. The 6 commits in 90 days were behaviour fixes (Unknown outcome, non-null params, dead Advance::Done/Progress::ok removed), not a seam moving; splitting it would spread one concept over several files."
     }
   ],
   "measured": {
