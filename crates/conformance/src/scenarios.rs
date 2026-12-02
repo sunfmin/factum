@@ -138,10 +138,13 @@ pub async fn a_runner_on_the_system_clock_decides_at_wall_clock_time<B: Backend>
 pub async fn unknown_commands_and_bad_params_are_refused<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");
+    // A refusal reads, for people, as its code and then its sentence.
+    let teleport = e.submit(sub("order.teleport", json!({}))).await;
     assert_eq!(
-        refused(e.submit(sub("order.teleport", json!({}))).await),
-        "unknown"
+        teleport.as_ref().unwrap_err().to_string(),
+        "rejected: unknown: no command order.teleport"
     );
+    assert_eq!(refused(teleport), "unknown");
     assert_eq!(
         refused(e.submit(sub("order.place", json!({ "order": "o1" }))).await),
         "invalid_params"
