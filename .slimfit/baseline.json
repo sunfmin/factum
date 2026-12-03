@@ -855,6 +855,14 @@
       "reason": "Deep enough: one concept (what a process asks for, its stream's events, the pure fold and advance) behind a small interface the engine uses as is; Next's constructors hide the serialize-or-stuck rule, advance hides the stuck checks. The 6 commits in 90 days were behaviour fixes (Unknown outcome, non-null params, dead Advance::Done/Progress::ok removed), not a seam moving; splitting it would spread one concept over several files."
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 9.966,
+      "reason": "The rise is the conformance suite on more stores, not slower tests: factum#86 added factum-sealed, a third Store, and suite! runs every scenario on it (165 -> 254 tests, 5.2s -> 10.8s); factum#44 added SQLite's auto_vacuum and its scenarios (3.9s -> 5.7s). Per store now (CPU): sealed 89 tests 4.24s (0.048s/test), sqlite 85 tests 6.81s (0.080s/test), memory 78 tests 1.18s; no test above 0.41s. Every scenario on every store is the repo's rule (CLAUDE.md), and the slowest ones have been through slow-test and redundant-test tasks already (factum#55, #65, #94, #95, #102, #107, #112, #119)."
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 102,
