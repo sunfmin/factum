@@ -20,12 +20,8 @@ budget sqlite 3000
 budget sealed 2500
 
 # factum-sealed builds with no C compiler, for every target (ADR 0021):
-# nothing in its tree is `cc`, and it builds for Windows with none.
-if ! cargo tree -q -p factum-sealed -e build,normal --target all -i cc 2>&1 |
-  grep -q 'did not match any packages'; then
-  echo "gate: factum-sealed's tree has cc (cargo tree -p factum-sealed -i cc)" >&2
-  exit 1
-fi
+# its tree has no `cc` (crates/sealed/tests/tree.rs, run by slimfit check),
+# and it builds for Windows with none (the clippy below with CC=false).
 
 # Each Markdown file in its one home, within its budget (docfit.toml,
 # measured against .docfit/baseline.json); no file cites the local tracker anew.
