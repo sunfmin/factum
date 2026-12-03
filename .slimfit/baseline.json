@@ -773,6 +773,12 @@
       "test": "factum-sealed::conformance::a_record_out_of_its_place_is_an_error_naming_it",
       "hash": "c6b18d5466eac699",
       "reason": "No assertion maps: it checks that a swapped record is refused as out of place (record 0), a different check from a flipped byte (record 1); the two corruptions cannot share one file, as open names only the first fault, so a merge saves no setup and hides which check failed"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::answers_kept_as_copies_answer_the_same_once_opened",
+      "hash": "c9ded43a8441e883",
+      "reason": "Its assertions (which copied answers an old-schema file at 3 and 5 still answers once opened, replay from them, no answer rows kept after) map to none in a_scheduled_command_runs_once_when_due, which shares only the place/expire setup; its setup rewrites the file to an old schema with copies, which would change what the store-generic scenario checks."
     }
   ],
   "kept_files": [
