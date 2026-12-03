@@ -21,11 +21,6 @@ pub fn start_key(event: Uuid, process: &str) -> Uuid {
     Uuid::new_v5(&event, format!("{process}.start").as_bytes())
 }
 
-/// The key of the answer to the delivery whose key is `action`.
-pub fn result_key(action: Uuid) -> Uuid {
-    Uuid::new_v5(&action, b"result")
-}
-
 /// The key the command scheduled by event `event` runs under.
 pub fn schedule_key(event: Uuid) -> Uuid {
     Uuid::new_v5(&event, b"scheduled")

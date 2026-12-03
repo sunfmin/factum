@@ -13,7 +13,7 @@ mod work;
 pub use event::{
     By, Event, Instant, Meta, NewEvent, Position, Recorded, Rejection, StreamId, Version, codes,
 };
-pub use keys::{fingerprint, recurring_key, result_key, schedule_key, start_key, step_key};
+pub use keys::{fingerprint, recurring_key, schedule_key, start_key, step_key};
 pub use model::{
     ActionPolicy, Aggregate, Attempt, Command, Decision, DynAggregate, DynCommand, DynProcess,
     OnFailure, Process, Projection, Recurring, RetryPolicy, RowOp, Scheduled, StartsOn, TaskType,
