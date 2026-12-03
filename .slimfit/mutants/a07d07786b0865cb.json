@@ -1,0 +1,7 @@
+{
+  "tree": "c1b76041b65aff7e4ac0e4f76b93eace9b72ff6e+d1fba762150c532c",
+  "picker": "codex:01a23c53-8290-76d0-874b-763b25874d71:default",
+  "author": "claude-code:0f448bb2-7588-548f-bb79-858109020b82:opus",
+  "none": "The change only deletes result_key and its re-export, leaving no mutant candidates.",
+  "added_lines": 1
+}
