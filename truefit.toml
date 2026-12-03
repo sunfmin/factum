@@ -53,10 +53,11 @@ covers = [
 orders = "r.state.orders"
 
 # What the ADRs promise, each tied to the cheapest check that breaks when
-# it does (`truefit promise`). The scenarios named in a `test` check's
-# comment are in crates/conformance/src/scenarios.rs.
+# it does (`truefit promise`). A `test` check's names are scenarios of
+# crates/conformance/src/scenarios.rs, unless its comment names the file.
 [promises]
 sources = ["README.md", "docs/adr/*.md"]
+tests = "cargo test --workspace -q -- --list 2>/dev/null"
 
 [[promise]]
 name = "events-never-edited"
@@ -68,135 +69,135 @@ kept = "the Store trait has no method that edits or removes an event: commit onl
 name = "ended-stream-refuses"
 says = "a stream whose last domain event ends it refuses every later command (`ended`)"
 source = "docs/adr/0002-events-are-facts-in-one-append-only-log.md:9"
-check = ["test"] # an_ended_stream_refuses_every_command
+check = ["test an_ended_stream_refuses_every_command"]
 
 [[promise]]
 name = "upcast-on-read"
 says = "Older event shapes are **upcast** on read, so decide, evolve and projections see only the current shape."
 source = "docs/adr/0002-events-are-facts-in-one-append-only-log.md:11"
-check = ["test"] # old_events_are_read_in_their_current_shape
+check = ["test old_events_are_read_in_their_current_shape"]
 
 [[promise]]
 name = "lost-answer-at-most-once-ends-unknown"
 says = "Delivered at least once under the step's key, or **at most once**, in which case a call whose answer was lost ends `Unknown` for `next` to reconcile."
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:8"
-check = ["test"] # a_call_whose_answer_was_lost_is_made_again_and_done_once, an_at_most_once_call_whose_answer_was_lost_ends_unknown
+check = ["test a_call_whose_answer_was_lost_is_made_again_and_done_once, an_at_most_once_call_whose_answer_was_lost_ends_unknown"]
 why = "the scenarios line the lost answer up by hand; across orders the simulation and the model keep it as printed_at_most_once and unknown_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
 
 [[promise]]
 name = "taken-over-after-last-attempt-ends-unknown"
 says = "taken over after the last, it ends `Unknown`, as an at-most-once one does, since that attempt may have done the work; it ends `Failed` only when its last attempt answered an error"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:11"
-check = ["test"] # a_call_whose_lease_runs_out_on_every_attempt_ends_unknown, a_call_that_fails_for_now_is_tried_again_then_given_up
+check = ["test a_call_whose_lease_runs_out_on_every_attempt_ends_unknown, a_call_that_fails_for_now_is_tried_again_then_given_up"]
 why = "the scenarios run out each lease by hand; across orders the simulation and the model keep it as unknown_never_done and failed_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
 
 [[promise]]
 name = "no-call-after-takeover"
 says = "a runner whose lease was taken over (an earlier call of its tick outlived the timeout) does not make it, so no call lands after another holder recorded the step"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:12"
-check = ["test"] # a_call_whose_lease_was_taken_over_is_not_made
+check = ["test a_call_whose_lease_was_taken_over_is_not_made"]
 why = "the scenario lines the takeover up by hand; across orders the simulation and the model keep it as charged_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
 
 [[promise]]
 name = "task-heartbeat-within-timeout"
 says = "heartbeat to keep it (never past the type's timeout)"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:16"
-check = ["test"] # a_heartbeat_never_holds_a_task_past_its_timeout, a_task_whose_lease_ran_out_is_taken_over
+check = ["test a_heartbeat_never_holds_a_task_past_its_timeout, a_task_whose_lease_ran_out_is_taken_over"]
 why = "the simulation and the model drive no tasks; the scenarios run workers' leases out with Flaky and the clock"
 
 [[promise]]
 name = "task-ends-as-action-does"
 says = "ends as an action does once they are spent (`Unknown` if the last attempt's lease ran out, `Failed` if it answered an error); may be done at most once; may be cancelled; may carry an **ordering key** (one at a time per key, in order, paced)"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:17"
-check = ["test"] # a_failed_attempt_is_tried_again, an_at_most_once_task_whose_lease_ran_out_ends_unknown, a_cancelled_task_ends_its_step_cancelled, tasks_with_one_ordering_key_run_one_at_a_time_paced, a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace
+check = ["test a_failed_attempt_is_tried_again, an_at_most_once_task_whose_lease_ran_out_ends_unknown, a_cancelled_task_ends_its_step_cancelled, tasks_with_one_ordering_key_run_one_at_a_time_paced, a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace"]
 why = "the simulation and the model drive no tasks; the scenarios line up crashes and takeovers of workers with Flaky"
 
 [[promise]]
 name = "projection-reads-final-in-order"
 says = "It reads only **final** events in commit order; rows and checkpoint move together."
 source = "docs/adr/0007-projection-tables-are-declared.md:8"
-check = ["test"] # projection_rows_follow_the_log_and_rebuild_the_same, two_projectors_apply_each_event_once
+check = ["test projection_rows_follow_the_log_and_rebuild_the_same, two_projectors_apply_each_event_once"]
 
 [[promise]]
 name = "stale-projection-rebuilt-by-the-loop"
 says = "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters). An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there."
 source = "docs/adr/0008-a-read-never-rebuilds.md:6"
-check = ["test"] # a_change_to_a_projections_tables_rebuilds_it, a_read_never_serves_rows_another_version_built, a_projection_skips_an_event_it_fails_on, a_projection_that_writes_an_undeclared_table_fails_the_event, a_projection_that_stops_holds_until_rebuilt
+check = ["test a_change_to_a_projections_tables_rebuilds_it, a_read_never_serves_rows_another_version_built, a_projection_skips_an_event_it_fails_on, a_projection_that_writes_an_undeclared_table_fails_the_event, a_projection_that_stops_holds_until_rebuilt"]
 
 [[promise]]
 name = "snapshot-read-only-by-its-code"
 says = "A stream's state at a version, kept by the code that folded it and read only by that code."
 source = "docs/adr/0002-events-are-facts-in-one-append-only-log.md:13"
-check = ["test"] # snapshots_change_no_answer
+check = ["test snapshots_change_no_answer"]
 
 [[promise]]
 name = "work-rows-implied-by-events"
 says = "Every row is implied by an event committed with it (one pure function, `effects`), so the rows never say what the log does not."
 source = "docs/adr/0004-every-pending-thing-is-one-kind-of-work-row.md:7"
-check = ["test"] # a_step_run_but_not_recorded_is_replayed_not_repeated, a_wake_while_a_runner_holds_the_process_is_not_lost, work_rows_in_the_stored_shape_still_run
+check = ["test a_step_whose_runner_dies_at_its_outcome_runs_once, a_wake_while_a_runner_holds_the_process_is_not_lost, work_rows_in_the_stored_shape_still_run"]
 
 [[promise]]
 name = "a-fault-stops-nothing-else"
 says = "A tick runs every loop over every item even when one faults (its code cannot read an event, a state or a row). An event the engine cannot dispatch — start the processes it starts, answer the waits on it — becomes a **dead letter** of the dispatch checkpoint `factum.dispatch`, read and retried as a projection's are."
 source = "docs/adr/0009-a-fault-sets-one-item-aside-not-the-tick.md:5"
-check = ["test"] # an_event_that_cannot_be_dispatched_stops_nothing_else, a_process_that_faults_stops_no_other, a_dead_letter_whose_event_is_lost_is_a_fault
+check = ["test an_event_that_cannot_be_dispatched_stops_nothing_else, a_process_that_faults_stops_no_other, a_dead_letter_whose_event_is_lost_is_a_fault"]
 
 [[promise]]
 name = "only-a-store-error-ends-the-tick"
 says = "The tick reports each item it set aside; only a store error ends it."
 source = "docs/adr/0009-a-fault-sets-one-item-aside-not-the-tick.md:9"
-check = ["test"] # a_store_error_ends_the_tick_and_a_fault_does_not, a_store_error_reaches_a_worker_as_it_is
+check = ["test a_store_error_ends_the_tick_and_a_fault_does_not, a_store_error_reaches_a_worker_as_it_is"]
 
 [[promise]]
 name = "values-compare-as-sqlite"
 says = "Values compare as SQLite compares them**, in every store: null before numbers before text; numbers by value; booleans as 0 and 1; objects and arrays as their JSON text; a comparison with null never holds."
 source = "docs/adr/0007-projection-tables-are-declared.md:14"
-check = ["test"] # queries_filter_and_order_by_declared_columns
+check = ["test queries_filter_and_order_by_declared_columns"]
 
 [[promise]]
 name = "no-lock-while-the-caller-works"
 says = "Every method is one short transaction; none holds a lock while the caller works."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:5"
-check = ["test"] # runners_in_parallel_do_each_thing_once, writers_in_parallel_keep_versions_unique
+check = ["test runners_in_parallel_do_each_thing_once, writers_in_parallel_keep_versions_unique"]
 why = "a store method that held a lock across the caller's work deadlocks the scenarios' parallel runners on every store; the simulation's in-memory store runs on one thread and has no lock to hold"
 
 [[promise]]
 name = "read-log-in-commit-order"
 says = "`read_stream(stream, after)`; `read_log(after, limit)` — only final events, in commit order: no later commit lands before the last returned."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:8"
-check = ["test"] # projection_rows_follow_the_log_and_rebuild_the_same, one_tick_catches_a_projection_up_batch_by_batch, two_projectors_apply_each_event_once
+check = ["test projection_rows_follow_the_log_and_rebuild_the_same, one_tick_catches_a_projection_up_batch_by_batch, two_projectors_apply_each_event_once"]
 
 [[promise]]
 name = "claim-takes-due-unleased-rows"
 says = "`claim(kind, names, now, holder, lease, limit)` — due rows no live lease holds, oldest due first; of rows sharing a name and ordering key only the first put, and not before its pace."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:19"
-check = ["test"] # two_runners_take_each_step_once, a_runner_that_dies_loses_its_process_to_another, tasks_with_one_ordering_key_run_one_at_a_time_paced
+check = ["test two_runners_take_each_step_once, a_runner_that_dies_loses_its_process_to_another, tasks_with_one_ordering_key_run_one_at_a_time_paced"]
 why = "which rows a claim takes is each store's one query, held to the scenarios on every store; across orders the simulation and the model keep what rests on it as charged_once and paid_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17), the model's Claimed being claim_row"
 
 [[promise]]
 name = "renew-only-a-live-lease"
 says = "— only a lease that has not run out; `work(kind, id)`; `work_named(kind, name)`."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:24"
-check = ["test"] # a_result_whose_lease_ran_out_meanwhile_is_refused, a_retry_whose_lease_ran_out_meanwhile_changes_nothing
+check = ["test a_result_whose_lease_ran_out_meanwhile_is_refused, a_retry_whose_lease_ran_out_meanwhile_changes_nothing"]
 why = "the scenarios run a lease out by hand on every store; across orders the simulation and the model keep what rests on it as charged_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
 
 [[promise]]
 name = "projection-batch-all-or-none"
 says = "A batch is one move of a projection — rows, new dead letters, retried dead letters removed, checkpoint — all of it or none: `Stale` unless the checkpoint is where the batch began and every dead letter it removes is there, `Undeclared` if a row op names a table the projection was not built with."
 source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:6"
-check = ["test"] # two_projectors_apply_each_event_once, every_store_refuses_rows_of_an_undeclared_table, a_dead_letter_retried_with_fixed_code_is_projected, a_dead_letter_retry_that_loses_a_race_tries_again
+check = ["test two_projectors_apply_each_event_once, every_store_refuses_rows_of_an_undeclared_table, a_dead_letter_retried_with_fixed_code_is_projected, a_dead_letter_retry_that_loses_a_race_tries_again"]
 
 [[promise]]
 name = "undecodable-row-is-an-error"
 says = "A row a store cannot decode is an error, never a guessed value."
 source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:18"
-check = ["test"] # a_work_row_that_does_not_decode_is_a_fault
+check = ["test a_work_row_that_does_not_decode_is_a_fault"]
 
 [[promise]]
 name = "a-schema-step-never-changes-an-event"
 says = "A step never changes what an event says."
 source = "docs/adr/0012-data-written-earlier-opens-with-a-later-version.md:10"
-check = ["test"] # crates/sqlite/tests/conformance.rs: answers_kept_as_copies_answer_the_same_once_opened, copies_an_older_binary_kept_later_answer_the_same_once_opened
+check = ["test answers_kept_as_copies_answer_the_same_once_opened"] # crates/sqlite/tests/conformance.rs
 why = "the store's file format is tested beside the store (docs/adr/0012-data-written-earlier-opens-with-a-later-version.md:18): a database taken back to schema 3 or 5 is opened and its events, meta and all, are the ones first written"
 
 [[promise]]
@@ -239,75 +240,75 @@ check = ["sim", "model exactly-once"]
 name = "a-writer-gives-up-after-1000-losses"
 says = "a writer that loses a race yields once before deciding again, up to 1000 times"
 source = "docs/adr/0017-async-on-no-particular-runtime.md:5"
-check = ["test"] # a_writer_that_read_an_old_version_decides_again, a_writer_that_loses_every_race_gives_up, writers_in_parallel_keep_versions_unique
+check = ["test a_writer_that_read_an_old_version_decides_again, a_writer_that_loses_every_race_gives_up, writers_in_parallel_keep_versions_unique"]
 why = "the bound is one loop's count: Flaky lines up a writer losing every race, and parallel writers race for real on every store"
 
 [[promise]]
 name = "queries-take-only-declared-columns"
 says = "Queries take only declared columns, so every store can answer them with an index."
 source = "docs/adr/0007-projection-tables-are-declared.md:12"
-check = ["test"] # queries_filter_and_order_by_declared_columns
+check = ["test queries_filter_and_order_by_declared_columns"]
 
 [[promise]]
 name = "a-read-never-rebuilds"
 says = "**A read never rebuilds.**"
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test"] # a_read_never_serves_rows_another_version_built
+check = ["test a_read_never_serves_rows_another_version_built"]
 
 [[promise]]
 name = "a-read-answers-other-code-unbuilt"
 says = "every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by other code as not yet built."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test"] # a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried
+check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
 why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
 
 [[promise]]
 name = "no-rows-of-another-version"
 says = "A read thus never serves, nor a retry writes to, rows another version made."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test"] # a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried
+check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
 why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
 
 [[promise]]
 name = "sealed-builds-without-cc"
 says = "Nothing in its tree, for any target, needs `cc`."
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:7"
-check = ["test"] # gate.sh: cargo tree -p factum-sealed --target all -i cc finds nothing; clippy for x86_64-pc-windows-msvc with CC=false
+check = ["test its_tree_has_no_cc_for_any_target"] # crates/sealed/tests/tree.rs; and gate.sh: clippy for x86_64-pc-windows-msvc with CC=false
 
 [[promise]]
 name = "sealed-wrong-key-fails-at-open"
 says = "a wrong key fails at open and says so"
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:10"
-check = ["test"] # crates/sealed/tests/conformance.rs: a_wrong_key_fails_at_open
+check = ["test a_wrong_key_fails_at_open"] # crates/sealed/tests/conformance.rs
 
 [[promise]]
 name = "sealed-torn-last-record-dropped"
 says = "A last record cut short or that does not open is a write a crash cut off: it is left out, and the next write cuts it off under the lock."
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:17"
-check = ["test"] # crates/sealed/tests/conformance.rs: a_torn_last_record_is_dropped_and_cut_off_at_the_next_write
+check = ["test a_torn_last_record_is_dropped_and_cut_off_at_the_next_write"] # crates/sealed/tests/conformance.rs
 why = "a crash can tear only the last record, since every append is made and synced under the exclusive lock; the test tears it both ways (cut short, a byte changed) and no order of runners adds another"
 
 [[promise]]
 name = "sealed-damage-is-an-error"
 says = "Any other record that does not open, or does not decode, is an error naming the file and the record, never a guessed state (ADR 0011)."
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:18"
-check = ["test"] # crates/sealed/tests/conformance.rs: a_changed_byte_in_a_middle_record_is_an_error_naming_it, a_record_out_of_its_place_is_an_error_naming_it
+check = ["test a_changed_byte_in_a_middle_record_is_an_error_naming_it, a_record_out_of_its_place_is_an_error_naming_it"] # crates/sealed/tests/conformance.rs
 
 [[promise]]
 name = "sealed-processes-see-each-other"
 says = "Under the lock a handle checks that its file is still the one at the path (by the file id), folds the records appended since it last looked, then checks for `Conflict`, `KeyTaken`, `LeaseLost` or `Stale`, appends and syncs (`sync_data`) before it unlocks."
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:22"
-check = ["test"] # crates/sealed/tests/conformance.rs: two_processes_commit_alternately_and_see_each_others_events, and every scenario of suite! with each runner on a handle of its own
+check = ["test two_processes_commit_alternately_and_see_each_others_events"] # crates/sealed/tests/conformance.rs; and every scenario of suite! with each runner on a handle of its own
 why = "the OS lock makes every transaction one at a time, so an order of handles is all there is to vary; the scenarios' parallel runners (runners_in_parallel_do_each_thing_once, writers_in_parallel_keep_versions_unique) and two child processes taking turns vary it"
 
 [[promise]]
 name = "sealed-compaction-keeps-events-and-state"
 says = "When it is over half the file and over 64 KiB, the write that finds it rewrites the file under the lock as every event and the current state, under a new file id, to `<file>.compacting`, synced, then renamed over the file."
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:25"
-check = ["test"] # crates/sealed/tests/conformance.rs: compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
+check = ["test compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file"] # crates/sealed/tests/conformance.rs
 
 [[promise]]
 name = "sealed-files-owner-only"
 says = "Every file it makes (the file, `<file>.lock`, `<file>.compacting`) is owner-only from its open, and tightened if left wider: 0600 on Unix, on Windows a protected list granting `FA` to the owner, `SY` and `BA` only."
 source = "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:27"
-check = ["test"] # crates/sealed/tests/conformance.rs: its_files_are_owner_only_made_tightened_and_compacted, and _on_windows
+check = ["test its_files_are_owner_only_made_tightened_and_compacted"] # crates/sealed/tests/conformance.rs; and, on Windows, its_files_are_owner_only_made_tightened_and_compacted_on_windows
