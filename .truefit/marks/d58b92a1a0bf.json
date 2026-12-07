@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every method is one short transaction; none holds a lock while the caller works.",
+  "source": "SPEC.md:79"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Business facts go into an append-only log; the rules that decide them are pure functions; and the work that outlives one command — multi-step processes, calls to other systems, tasks for workers, scheduled and recurring commands, waits for events, read models — is driven from the same log, exactly once where it can be and visibly \"unknown\" where it cannot.",
+  "source": "README.md:3"
+}

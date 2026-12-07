@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Declared attempts and backoff; ends as an action does once they are spent (`Unknown` if the last attempt's lease ran out, `Failed` if it answered an error); may be done at most once; may be cancelled; may carry an **ordering key** (one at a time per key, in order, paced).",
+  "source": "SPEC.md:26"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "An aggregate may declare **ending** event types; a stream whose last domain event ends it refuses every later command (`ended`); the engine's own `CommandScheduled`, appended after a command's domain events, is not a domain event and is skipped.",
+  "source": "SPEC.md:21"
+}

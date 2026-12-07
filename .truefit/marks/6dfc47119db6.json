@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Keeping currency in the engine (ADR 0008) leaves the store one rule for every backend.",
+  "source": "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:23",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

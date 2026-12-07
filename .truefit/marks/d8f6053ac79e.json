@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A query on an undeclared column could not use an index in every store, and a table changed without a new version would keep rows the old code wrote.",
+  "source": "docs/adr/0007-projection-tables-are-declared.md:25",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

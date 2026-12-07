@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An engine that spawned or slept would pick one for it; a blocking SQLite call on the caller's thread would stall every other task the runtime holds.",
+  "source": "docs/adr/0017-async-on-no-particular-runtime.md:9",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`read_stream(stream, after)`; `read_log(after, limit)` — only final events, in commit order: no later commit lands before the last returned.",
+  "source": "SPEC.md:82"
+}

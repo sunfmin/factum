@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`snapshot` / `keep_snapshot`; `checkpoint` / `reset_projection` / `apply_projection`; `query`, `rows`, `row`, `dead_letters`. A batch is one move of a projection — rows, new dead letters, retried dead letters removed, checkpoint — all of it or none: `Stale` unless the checkpoint is where the batch began and every dead letter it removes is there, `Undeclared` if a row op names a table the projection was not built with.",
+  "source": "SPEC.md:101"
+}

@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "crates/conformance/src/flaky.rs was changed by 2 fixes in 180 days, and no registered promise's check covers it",
+  "why": "flaky.rs is the test harness's fault injector; its two fixes (factum#8 lose_every, factum#93 lose_events) feed scenarios of promises already registered with test checks: a-writer-gives-up-after-1000-losses (ADR 0017; a_writer_that_loses_every_race_gives_up) and a-fault-stops-nothing-else (ADR 0009; a_dead_letter_whose_event_is_lost_is_a_fault), code truefit cannot see"
+}

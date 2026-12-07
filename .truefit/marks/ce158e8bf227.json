@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every concept a program asks for beyond these is built on top of factum, or is a new decision here.",
+  "source": "docs/adr/0001-factum-is-a-library-with-a-closed-set-of-concepts.md:33",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

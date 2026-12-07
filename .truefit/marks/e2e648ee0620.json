@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The simulation tries many orders of the code; the model tries every order of the design; the traces tie the two.",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:35",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

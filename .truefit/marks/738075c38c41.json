@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "State is folded from the stream by a pure `evolve`. Older event shapes are **upcast** on read, so decide, evolve and projections see only the current shape.",
+  "source": "SPEC.md:22"
+}

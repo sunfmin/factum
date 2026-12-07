@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Every test drives the engine's public API, as a program would: submit, start, tick, claim, read.",
+  "source": "SPEC.md:127"
+}

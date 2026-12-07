@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Delivered at least once under the step's key, or **at most once**, in which case a call whose answer was lost ends `Unknown` for `next` to reconcile.",
+  "source": "SPEC.md:25"
+}

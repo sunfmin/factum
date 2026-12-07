@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "One claim, one lease and one wake rule serve processes, actions, tasks, schedules and waits, and every store implements them once.",
+  "source": "docs/adr/0004-every-pending-thing-is-one-kind-of-work-row.md:22",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

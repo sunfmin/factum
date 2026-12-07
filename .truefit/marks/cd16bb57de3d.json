@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "crates/conformance/src/lib.rs was changed by 4 fixes in 180 days, and no registered promise's check covers it",
+  "why": "in lib.rs each of the four fixes only adds a scenario's name to suite!, which runs it on every store; the scenarios keep promises already registered with test checks, whose code truefit cannot see (factum#109's mark 62d2b3335175): a-writer-gives-up-after-1000-losses (ae55b29), a-fault-stops-nothing-else (58b5a23), projection-batch-all-or-none (822aa02), renew-only-a-live-lease and work-rows-implied-by-events (f499aec); the suite is the test"
+}

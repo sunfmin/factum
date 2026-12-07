@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A batch that moved rows without its checkpoint, or the checkpoint without its rows, would apply an event twice or never.",
+  "source": "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:22",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A call is made only under its claim's lease, renewed from the clock just before it: a runner whose lease was taken over (an earlier call of its tick outlived the timeout) does not make it, so no call lands after another holder recorded the step.",
+  "source": "SPEC.md:25"
+}

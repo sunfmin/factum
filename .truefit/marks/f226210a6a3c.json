@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**`By::Principal` is text**, not a type parameter: every engine type would otherwise carry the program's principal type, and bizkernel already records its actors as text.",
+  "source": "SPEC.md:209"
+}

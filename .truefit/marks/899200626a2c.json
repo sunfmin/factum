@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A store's file format is the one thing the engine's API cannot reach, so it is tested beside the store: `crates/sqlite/tests/conformance.rs` starts every scenario's database from the schema as an earlier release wrote it (copied, not derived from the code) and holds its migrated shape to a new database's, so a schema change without a step fails.",
+  "source": "SPEC.md:174"
+}

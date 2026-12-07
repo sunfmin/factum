@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A read thus never serves, nor a retry writes to, rows another version made.",
+  "source": "SPEC.md:228"
+}

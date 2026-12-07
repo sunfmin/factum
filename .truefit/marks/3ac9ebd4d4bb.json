@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters), unless a newer version built it.",
+  "source": "docs/adr/0008-a-read-never-rebuilds.md:6"
+}

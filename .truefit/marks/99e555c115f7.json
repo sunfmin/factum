@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A test through the public API breaks only when a promise does, and the same suite holds every store to the same promises.",
+  "source": "docs/adr/0014-tests-only-at-the-outermost-layer.md:35",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

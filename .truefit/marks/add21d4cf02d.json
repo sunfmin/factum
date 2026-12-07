@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "It reads only **final** events in commit order; rows and checkpoint move together.",
+  "source": "SPEC.md:28"
+}

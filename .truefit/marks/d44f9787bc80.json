@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "That is a snapshot: a shortcut for a fold, never a second home of what the stream says.",
+  "source": "docs/adr/0002-events-are-facts-in-one-append-only-log.md:13",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}
