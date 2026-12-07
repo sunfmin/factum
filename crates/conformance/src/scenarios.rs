@@ -1721,6 +1721,20 @@ pub async fn a_store_error_ends_the_tick_and_a_fault_does_not<B: Backend>(b: &B)
     for call in [Call::ReadLog, Call::ReadStream, Call::Claim] {
         assert!(made.contains(&call), "a tick calls {call:?}");
     }
+
+    // Dispatch is current, so the call that fails is the projection's own.
+    let w = World::new(b);
+    w.engine("a").settle().await.unwrap();
+    let orders = OrderList {
+        version: 2,
+        ..OrderList::default()
+    };
+    let (v2, flaky) = w.flaky_with(w.shop(orders), "b");
+    flaky.fail_on(Call::ResetProjection);
+    match v2.tick().await {
+        Err(Error::Store(e)) => assert_eq!(e, Call::ResetProjection.error()),
+        other => panic!("a projection's store error must end the tick, got {other:?}"),
+    }
 }
 
 pub async fn a_store_error_reaches_a_worker_as_it_is<B: Backend>(b: &B) {

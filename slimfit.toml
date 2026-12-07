@@ -2,6 +2,18 @@
 name = "rust"
 preset = "rust"
 root = "."
+# The Rust preset's own globs, and factum-conformance: the scenarios and the
+# simulation (ADR 0014, ADR 0015). Its program `sim` makes slimfit count the
+# whole crate as source; only tests and `truefit sim` run it.
+tests = [
+  "tests/**",
+  "**/tests/**",
+  "benches/**",
+  "**/benches/**",
+  "examples/**",
+  "**/examples/**",
+  "crates/conformance/**",
+]
 
 [check]
 time_tolerance = 0.2
