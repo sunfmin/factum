@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5629,
-      "test_lines": 5448,
-      "tests": 252,
+      "prod_lines": 10016,
+      "test_lines": 1154,
+      "tests": 256,
       "failures": 0,
       "test_seconds": 2.64,
-      "covered_lines": 3675,
+      "covered_lines": 6465,
       "uncovered_lines": 100
     }
   },
@@ -698,12 +698,6 @@
     },
     {
       "suite": "rust",
-      "test": "factum-sealed::conformance::a_read_never_serves_rows_another_version_built",
-      "hash": "86f11ba1c4d067b9",
-      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed, factum-conformance::memory, factum-sqlite), one body and no literal to tabulate; a table over stores runs the same body per store (no CPU saved, test_seconds cannot fall) and hides which store broke; every scenario runs on every store (CLAUDE.md)"
-    },
-    {
-      "suite": "rust",
       "test": "factum-sealed::conformance::a_change_to_a_projections_tables_rebuilds_it",
       "hash": "d71e6bf7b605320b",
       "reason": "Checks the same projection version with other tables (with_customer) rebuilds: the dead-lettered row is projected and dead letters are empty. a_dead_letter_another_version_left_is_not_retried rebuilds on version 2: same version, other tables maps nowhere."
@@ -865,8 +859,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 102,
-      "test_seconds": 9.581
+      "uncovered_lines": 620,
+      "test_seconds": 9.675
     }
   }
 }

@@ -1,0 +1,10 @@
+{
+  "tree": "7d4db7700cb21003031c537a467bdc70dd208e42+d1fba762150c532c",
+  "lines": 93,
+  "serves": "factum#127",
+  "considered": "Reusing make_current's reset for rebuild (extracted one reset fn), one refusal point in current() so every read and the loop share it rather than a check per read; the existing two-version scenario for the older-version checks",
+  "reviewer": "codex:01a24ea4-0df4-7260-a929-382eb777917e:default",
+  "author": "claude-code:e5e7f5fa-21f5-550f-9a10-30de2f3c9a57:opus",
+  "cut": "In crates/conformance/src/scenarios.rs, extend a_read_never_serves_rows_another_version_built with the dead-letter setup and remaining refusal assertions, reusing its two-version setup and keeping any distinct pre-rebuild checks. Check that the newer engine has no work once, after all older-engine calls, so no intervening tick can repair a reset. Drop the duplicate scenario registration in crates/conformance/src/lib.rs and point the newer-version promise in truefit.toml at the combined scenario.",
+  "answer": "Done: merged into a_read_never_serves_rows_another_version_built, the newer engine's no-work check once after every older-engine call, registration dropped, the promise points at the merged scenario (commit 2)."
+}
