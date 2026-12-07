@@ -1,0 +1,16 @@
+{
+  "tree": "7d4db7700cb21003031c537a467bdc70dd208e42+d1fba762150c532c",
+  "picker": "codex:01a24ea4-0f20-7681-a27c-4852e5547f43:default",
+  "author": "claude-code:e5e7f5fa-21f5-550f-9a10-30de2f3c9a57:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/engine/src/projector.rs:321:31: replace += with *= in Engine<S>::project",
+        "why": "Multiplying the zero-initialized count preserves projection writes but erases their contribution to tick().done, which other loop work could mask in the positive-count assertion.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 105
+}
