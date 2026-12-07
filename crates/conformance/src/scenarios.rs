@@ -1473,7 +1473,7 @@ async fn wait_stored_as<B: Backend>(
         .unwrap()
         .expect("the wait is pending");
     change(&mut row);
-    rewrite(&*w.store, Work { lease: None, ..row }).await;
+    rewrite(&*w.store, row).await;
     close(&e, o).await;
     (e, p, o)
 }
