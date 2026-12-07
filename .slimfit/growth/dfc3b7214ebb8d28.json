@@ -1,0 +1,10 @@
+{
+  "tree": "a1a3df56bd94946c3a6791bc79f9956f4f32f847+d1fba762150c532c",
+  "lines": 57,
+  "serves": "the promise that an event is never edited (ADR 0002) gets its check",
+  "considered": "extending snapshots_change_no_answer or old_events_are_read_in_their_current_shape: each drives one kind of write and one guarantee; this one needs all of them over one log. It reuses place, pay, OldPlace, OrderList and Options",
+  "reviewer": "codex:01a2521c-4170-77f0-8fbc-ac5737e8e88a:default",
+  "author": "claude-code:3dafb7c6-d07f-56c7-b57c-e3c9449a21a9:opus",
+  "cut": "crates/conformance/src/scenarios.rs: drop the event-kind assertion and its kinds allocation. OldPlace seeds the event and first[0] requires it to exist. Keep the full event comparisons across writes and the rejected overwrite.",
+  "answer": "dropped the assertion"
+}

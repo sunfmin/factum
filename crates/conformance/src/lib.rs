@@ -207,6 +207,7 @@ macro_rules! suite {
             a_read_never_serves_rows_another_version_built,
             a_rolled_back_version_rebuilds_a_projection_on_purpose,
             old_events_are_read_in_their_current_shape,
+            no_write_changes_an_event_in_the_log,
             snapshots_change_no_answer,
             queries_filter_and_order_by_declared_columns,
             a_change_to_a_projections_tables_rebuilds_it,
