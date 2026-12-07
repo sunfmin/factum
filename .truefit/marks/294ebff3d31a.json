@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Each crate holds one part, and its `src/` stays within a budget of lines:",
+  "source": "docs/adr/0016-each-crate-has-a-budget-of-source-lines.md:5",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

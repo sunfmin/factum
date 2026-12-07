@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Queries take only declared columns, so every store can answer them with an index.",
+  "source": "SPEC.md:221"
+}

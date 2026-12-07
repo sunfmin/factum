@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A log that is only appended to is the one home of what happened: every state, row and answer is derived from it, so none can say what it does not.",
+  "source": "docs/adr/0002-events-are-facts-in-one-append-only-log.md:18",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Without it, the file kept every page a step's deletes or gone rows freed: the host's file was ten times what it held.",
+  "source": "docs/adr/0013-a-sqlite-file-stays-near-the-size-of-what-it-holds.md:25",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

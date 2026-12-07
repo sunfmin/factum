@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`truefit model` has TLC check it in the gate, every order within its bounds (one order, attempts as declared).",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:24",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

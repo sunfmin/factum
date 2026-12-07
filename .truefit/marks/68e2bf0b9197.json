@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The engine never spawns or sleeps; a writer that loses a race yields once before deciding again, up to 1000 times (every loss is another writer's win, so the log always moves; the bound keeps one writer from losing forever). The SQLite store keeps its connection on its own thread.",
+  "source": "SPEC.md:214"
+}

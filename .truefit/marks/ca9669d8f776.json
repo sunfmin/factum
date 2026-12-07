@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "`truefit model` has TLC check it in the gate, every order within its bounds (one order, attempts as declared). Each of the simulation's steps prints the state the model has, so a run is checked as a behaviour of the model (`truefit model --trace`; `models/traces.sh`, in the gate, does seeds 1-10 and every kept seed): a run the model does not allow names the step where the code and the design part.",
+  "source": "SPEC.md:167"
+}

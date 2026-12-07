@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The pure half and the engine get the most room; a store is only its backend's half of the contract.",
+  "source": "docs/adr/0016-each-crate-has-a-budget-of-source-lines.md:21",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "bizkernel's own gate and conformance scenarios are the oracle: every step lands with both green, and is a commit that can be reverted alone.",
+  "source": "SPEC.md:182"
+}

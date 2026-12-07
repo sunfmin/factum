@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "From one seed: orders placed, ticks of three runners interleaved store write by store write (a runner's step is one commit, one claim that took rows, or one call to another system), clock moves, a runner stopping between any two store calls of a tick, a store write failing, and calls to another system answering at once, \"try later\" (never for a key it already did: it answers that again), late (after a takeover answered too) or never.",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:9",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

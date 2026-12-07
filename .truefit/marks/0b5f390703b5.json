@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A stream's state at a version, kept by the code that folded it and read only by that code.",
+  "source": "SPEC.md:29"
+}

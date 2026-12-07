@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A refusal is an answer too: retrying it every tick would only refuse again.",
+  "source": "docs/adr/0006-a-scheduled-command-runs-once-and-is-not-retried.md:19",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

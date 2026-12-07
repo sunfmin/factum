@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The version only rises in a deploy, so the higher one is the one to keep; a rollback is a decision, made by an explicit call.",
+  "source": "docs/adr/0008-a-read-never-rebuilds.md:20",
+  "why": "the reason for the decision, about how deploys number versions; what the engine does is promised by older-version-leaves-a-newer-projection and explicit-rebuild-at-an-older-version"
+}

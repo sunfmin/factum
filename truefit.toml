@@ -126,9 +126,15 @@ check = ["test a_fill_sets_only_the_fields_a_row_lacks"]
 
 [[promise]]
 name = "stale-projection-rebuilt-by-the-loop"
-says = "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters), unless a newer version built it. An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there."
+says = "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters), unless a newer version built it."
 source = "docs/adr/0008-a-read-never-rebuilds.md:6"
-check = ["test a_change_to_a_projections_tables_rebuilds_it, a_read_never_serves_rows_another_version_built, a_projection_skips_an_event_it_fails_on, a_projection_that_writes_an_undeclared_table_fails_the_event, a_projection_that_stops_holds_until_rebuilt"]
+check = ["test a_change_to_a_projections_tables_rebuilds_it, a_read_never_serves_rows_another_version_built"]
+
+[[promise]]
+name = "failed-event-becomes-a-dead-letter"
+says = "An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there."
+source = "docs/adr/0008-a-read-never-rebuilds.md:6"
+check = ["test a_projection_skips_an_event_it_fails_on, a_projection_that_writes_an_undeclared_table_fails_the_event, a_projection_that_stops_holds_until_rebuilt"]
 
 [[promise]]
 name = "snapshot-read-only-by-its-code"

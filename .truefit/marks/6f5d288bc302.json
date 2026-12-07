@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The `Store` trait (ADR 0010, ADR 0011) and the in-memory store, the reference every other store is held to.",
+  "source": "docs/adr/0016-each-crate-has-a-budget-of-source-lines.md:10",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

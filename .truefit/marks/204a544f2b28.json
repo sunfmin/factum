@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Rebuilding drops rows, so only the loop does it; every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by other code as not yet built.",
+  "source": "SPEC.md:225"
+}

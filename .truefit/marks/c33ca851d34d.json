@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "After every step it checks that no order is charged twice or paid twice, an at-most-once call is made at most once, no step is recorded done whose call was not made nor failed whose call was made, and every unfinished process keeps a work row; after settling, every process has finished.",
+  "source": "SPEC.md:156"
+}

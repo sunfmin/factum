@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A deploy whose new code records what older runners cannot read would otherwise stop those runners' every loop, on every tick, until they are gone.",
+  "source": "SPEC.md:230"
+}

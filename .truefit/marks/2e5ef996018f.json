@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A tick runs every loop over every item even when one faults (its code cannot read an event, a state or a row). An event the engine cannot dispatch — start the processes it starts, answer the waits on it — becomes a **dead letter** of the dispatch checkpoint `factum.dispatch`, read and retried as a projection's are.",
+  "source": "SPEC.md:48"
+}

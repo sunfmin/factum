@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`claim(kind, names, now, holder, lease, limit)` — due rows no live lease holds, oldest due first; of rows sharing a name and ordering key only the first put, and not before its pace.",
+  "source": "SPEC.md:90"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A call whose lease runs out (its runner died, or it outlived its timeout) is taken over and made again only while its attempts last: taken over after the last, it ends `Unknown`, as an at-most-once one does, since that attempt may have done the work; it ends `Failed` only when its last attempt answered an error.",
+  "source": "SPEC.md:25"
+}

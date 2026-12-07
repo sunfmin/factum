@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Each of the simulation's steps prints the state the model has, so a run is checked as a behaviour of the model (`truefit model --trace`; `models/traces.sh`, in the gate, does seeds 1-10 and every kept seed): a run the model does not allow names the step where the code and the design part.",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:27",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

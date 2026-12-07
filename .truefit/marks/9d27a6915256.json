@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every row is implied by an event committed with it (one pure function, `effects`), so the rows never say what the log does not.",
+  "source": "SPEC.md:44"
+}

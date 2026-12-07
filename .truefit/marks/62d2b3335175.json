@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "crates/conformance/src/scenarios.rs was changed by 5 fixes in 180 days, and no registered promise's check covers it",
+  "why": "the five fixes add or reshape scenarios for promises already registered with test checks, whose code truefit cannot see: a-writer-gives-up-after-1000-losses (ae55b29), taken-over-after-last-attempt-ends-unknown (97a2762, made fast), a-fault-stops-nothing-else (58b5a23, a dead letter whose event is lost), projection-batch-all-or-none (822aa02, a retry whose batch is Stale tries again), renew-only-a-live-lease, work-rows-implied-by-events and snapshot-read-only-by-its-code (f499aec); the scenario file is the test"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Behind this one contract, the engine and its scenarios are the same on every backend; the in-memory store is the reference every other store is held to.",
+  "source": "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:38",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

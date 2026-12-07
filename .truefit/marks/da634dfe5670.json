@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "crates/conformance/src/scenarios.rs was changed by 4 fixes in 180 days, and no registered promise's check covers it",
+  "why": "The four fixes added or sped up scenarios that keep promises already registered with a test check, whose code truefit cannot see: a-writer-gives-up-after-1000-losses (factum#8, a_writer_that_loses_every_race_gives_up), taken-over-after-last-attempt-ends-unknown (factum#55, a_call_whose_lease_runs_out_on_every_attempt_ends_unknown made fast), renew-only-a-live-lease and work-rows-implied-by-events (f499aec, a_result_whose_lease_ran_out_meanwhile_is_refused, a_wake_while_a_runner_holds_the_process_is_not_lost), a-fault-stops-nothing-else (factum#93, a_dead_letter_whose_event_is_lost_is_a_fault). scenarios.rs is the test check itself, not code a model or [sim] code stands for."
+}

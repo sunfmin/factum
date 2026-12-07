@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Long work a step queues and a **worker** pulls: claim under a lease, heartbeat to keep it (never past the type's timeout), result or failure.",
+  "source": "SPEC.md:26"
+}

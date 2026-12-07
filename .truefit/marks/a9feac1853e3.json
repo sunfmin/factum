@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "factum is a minimal event-sourced core: an append-only log of facts, the pure functions that decide what to record, and the few kinds of work that outlive one command (processes, actions, tasks, schedules, waits, projections). It is extracted from bizkernel, which will depend on it, and it is the foundation afkconvoy v2 and later programs are built on.",
+  "source": "SPEC.md:3"
+}

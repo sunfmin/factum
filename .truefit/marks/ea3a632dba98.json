@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The scenarios every store must pass (ADR 0014). Not published.",
+  "source": "docs/adr/0016-each-crate-has-a-budget-of-source-lines.md:14",
+  "why": "a rationale or description sentence written when SPEC.md was rehomed into docs/adr/: it says why a decision holds or what a check does, and promises nothing a check could break"
+}

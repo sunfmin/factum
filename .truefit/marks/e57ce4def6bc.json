@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An appended log keeps the crash story to one rule: only the last record may be torn.",
+  "source": "docs/adr/0021-a-sealed-file-store-for-hosts-without-a-c-compiler.md:48",
+  "why": "the reason for the design, restating sealed-torn-last-record-dropped, which is registered"
+}
