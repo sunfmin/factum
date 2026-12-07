@@ -773,6 +773,150 @@
       "test": "factum-sqlite::conformance::answers_kept_as_copies_answer_the_same_once_opened",
       "hash": "c9ded43a8441e883",
       "reason": "Its assertions (which copied answers an old-schema file at 3 and 5 still answers once opened, replay from them, no answer rows kept after) map to none in a_scheduled_command_runs_once_when_due, which shares only the place/expire setup; its setup rewrites the file to an old schema with copies, which would change what the store-generic scenario checks."
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_store_error_ends_the_tick_and_a_fault_does_not",
+      "hash": "2d2a0d0d58a09d5c",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_store_error_ends_the_tick_and_a_fault_does_not",
+      "hash": "2d2a0d0d58a09d5c",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_work_row_that_does_not_decode_is_a_fault",
+      "hash": "2006bf22c8ad2d86",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace",
+      "hash": "3797ac3e8ae16b15",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_work_row_that_does_not_decode_is_a_fault",
+      "hash": "2006bf22c8ad2d86",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_sample_holds_a_new_next_to_old_progress",
+      "hash": "1d30e5f4e9312596",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::an_event_that_cannot_be_dispatched_stops_nothing_else",
+      "hash": "034d3b99526c2b2e",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::every_store_says_what_it_refused",
+      "hash": "a220b6b78dd317f7",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_fill_sets_only_the_fields_a_row_lacks",
+      "hash": "7ff5250ea9e3a378",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace",
+      "hash": "3797ac3e8ae16b15",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::an_event_that_cannot_be_dispatched_stops_nothing_else",
+      "hash": "034d3b99526c2b2e",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::old_events_are_read_in_their_current_shape",
+      "hash": "c4f17751be13a530",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_read_never_serves_rows_another_version_built",
+      "hash": "3712c43ae94c83c1",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_sample_holds_a_new_next_to_old_progress",
+      "hash": "1d30e5f4e9312596",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_dead_letter_retry_that_loses_a_race_tries_again",
+      "hash": "7d604d8c7155e90e",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::projection_rows_follow_the_log_and_rebuild_the_same",
+      "hash": "4fb968418f35065d",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_rolled_back_version_rebuilds_a_projection_on_purpose",
+      "hash": "c75a9742baec2d4f",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::an_at_most_once_call_whose_answer_was_lost_ends_unknown",
+      "hash": "581ba919fbd057ff",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_dead_letter_another_version_left_is_not_retried",
+      "hash": "3cc7e0f6285b76f0",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_dead_letter_whose_event_is_lost_is_a_fault",
+      "hash": "922636c7db6841ee",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_process_its_model_no_longer_declares_ends_stuck",
+      "hash": "f3458827ca085895",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::every_store_refuses_rows_of_an_undeclared_table",
+      "hash": "9d7dcc0bf131957e",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::every_store_says_what_it_refused",
+      "hash": "a220b6b78dd317f7",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::rows_stay_apart_under_names_that_prefix_each_other",
+      "hash": "1cc2c315decf2399",
+      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
     }
   ],
   "kept_files": [
