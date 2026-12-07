@@ -1,11 +1,15 @@
 //! One function per guarantee. Each opens a world on the backend and uses
 //! the engine as a program would.
+//!
+//! The helpers below are the shop in a scenario's words: they alone know how
+//! its everyday commands, processes and order list are spelled to the engine.
+//! A scenario spells a call out only where that call is what it checks.
 
 use std::sync::atomic::Ordering;
 
 use factum::{
-    Engine, Error, Event, Finished, Op, Options, Outcome, Query, Store, StreamId, Submission, Uuid,
-    Value, Version, codes,
+    Clock, Engine, Error, Event, Finished, Op, Options, Outcome, Query, Store, StreamId,
+    Submission, Uuid, Value, Version, codes,
 };
 use factum_core::{
     Recurring, Work, WorkChange, WorkKind, recurring_key, recurring_stream, schedule_key,
@@ -104,7 +108,7 @@ pub async fn commands_record_and_fold<B: Backend>(b: &B) {
     let meta = &history[0].meta;
     assert_eq!(
         (&meta.by, meta.now, meta.key, meta.command.as_str()),
-        (&ann(), w.clock.now_(), Some(s.key), "order.place")
+        (&ann(), w.clock.now(), Some(s.key), "order.place")
     );
     assert!(history[0].position < history[1].position);
     let past_end = e.store().read_stream(&order(o), Version(5)).await;
@@ -161,7 +165,7 @@ pub async fn a_key_replays_its_first_answer_and_refuses_reuse<B: Backend>(b: &B)
     let o = id();
     let s = sub("order.place", json!({ "order": o, "total": 500 }));
     let first = e.submit(s.clone()).await.unwrap();
-    let again = e.engine_again(&w).submit(s.clone()).await.unwrap();
+    let again = w.engine("again").submit(s.clone()).await.unwrap();
     assert!(again.replayed);
     assert_eq!(again.events, first.events);
     let mut other = s.clone();
@@ -215,7 +219,7 @@ pub async fn an_answer_that_keeps_nothing_lets_a_resend_decide_again<B: Backend>
         let applied = e.submit(early.clone()).await.unwrap();
         assert!(!applied.replayed, "{command}: the key decided again");
         assert_eq!(kinds(&applied.events), ["OrderPaid"], "{command}");
-        let again = e.engine_again(&w).submit(early).await.unwrap();
+        let again = w.engine("again").submit(early).await.unwrap();
         assert!(again.replayed, "{command}");
         assert_eq!(again.events, applied.events, "{command}");
         assert_eq!(count(&e, o, "OrderPaid").await, 1, "{command}");
@@ -2112,28 +2116,6 @@ pub async fn snapshots_change_no_answer<B: Backend>(b: &B) {
         2 * (total + 1)
     );
     assert_eq!(e.state(&stream).await.unwrap()["total"], total + 1);
-}
-
-// ---- small conveniences ----
-
-trait Now {
-    fn now_(&self) -> factum::Instant;
-}
-
-impl Now for factum::ManualClock {
-    fn now_(&self) -> factum::Instant {
-        factum::Clock::now(self)
-    }
-}
-
-trait Again<B: Backend> {
-    fn engine_again(&self, w: &World<'_, B>) -> Engine<B::S>;
-}
-
-impl<B: Backend, S: Store> Again<B> for Engine<S> {
-    fn engine_again(&self, w: &World<'_, B>) -> Engine<B::S> {
-        w.engine("again")
-    }
 }
 
 // ---- queries ----
