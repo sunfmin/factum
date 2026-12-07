@@ -1,0 +1,16 @@
+{
+  "tree": "a1a3df56bd94946c3a6791bc79f9956f4f32f847+d1fba762150c532c",
+  "picker": "codex:01a2521c-293d-70f2-96f1-9a3e2026bebc:default",
+  "author": "claude-code:3dafb7c6-d07f-56c7-b57c-e3c9449a21a9:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/conformance/src/scenarios.rs:2075:5: replace no_write_changes_an_event_in_the_log with ()",
+        "why": "The scenario can still be listed and pass while skipping every assertion that checks whether committed events stay unchanged.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 59
+}

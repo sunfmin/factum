@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10087,
+      "prod_lines": 10144,
       "test_lines": 1154,
-      "tests": 259,
+      "tests": 262,
       "failures": 0,
       "test_seconds": 2.64,
-      "covered_lines": 6522,
+      "covered_lines": 6576,
       "uncovered_lines": 100
     }
   },
@@ -24,6 +24,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "keep_snapshot's < as <= changes nothing observable: it only differs for a snapshot of the same version and the same code, which fold the same events with the same code into the same state; the Store contract keeps it 'unless a later version is kept already', which allows both, and the memory and SQLite stores keep only a strictly newer one, as this does"
+    },
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "the mutant empties the scenario no_write_changes_an_event_in_the_log, which is itself the test: no product behaviour changes and no test sits above a scenario (ADR 0014); that it checks its rule was shown by breaking the stores six ways, each of which failed it"
     }
   ],
   "kept": [
@@ -860,7 +867,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 619,
-      "test_seconds": 9.46
+      "test_seconds": 11.542
     }
   }
 }
