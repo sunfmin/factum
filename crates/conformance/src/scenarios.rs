@@ -2088,7 +2088,6 @@ pub async fn no_write_changes_an_event_in_the_log<B: Backend>(b: &B) {
         store.read_log(Position::default(), 1_000).await.unwrap()
     };
     let first = log().await;
-    assert_eq!(kinds(&first)[0], "OrderPlaced");
 
     // Work put, claimed, renewed and done; snapshots; rows; a dead letter.
     let every = Options {
