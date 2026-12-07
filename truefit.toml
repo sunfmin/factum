@@ -273,7 +273,7 @@ why = "two versions of a projection meet only through the log and the loop's reb
 name = "older-version-leaves-a-newer-projection"
 says = "A projection whose checkpoint carries a higher version than the code running now is refused `newer_version`: the loop neither rebuilds nor follows it, and every read refuses it rather than answer no rows."
 source = "docs/adr/0008-a-read-never-rebuilds.md:10"
-check = ["test an_older_version_leaves_a_projection_a_newer_one_built, a_read_never_serves_rows_another_version_built"]
+check = ["test a_read_never_serves_rows_another_version_built"]
 why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
 
 [[promise]]

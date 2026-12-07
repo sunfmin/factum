@@ -1893,15 +1893,25 @@ pub async fn a_projection_that_stops_holds_until_rebuilt<B: Backend>(b: &B) {
 }
 
 pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
-    let w = World::new(b);
+    let w = World::with_orders(
+        b,
+        OrderList {
+            fails_on: Some(13),
+            ..OrderList::default()
+        },
+    );
     let e = w.engine("a");
     let o = place(&e, 500).await;
+    place(&e, 13).await;
     e.settle().await.unwrap();
     assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    let dead = e.dead_letters("orders").await.unwrap()[0].event;
 
+    // A deploy: the new version runs beside the old one on the same store.
     let v2 = w.engine_with(
         w.shop(OrderList {
             version: 2,
+            fails_on: Some(13),
             ..OrderList::default()
         }),
         "b",
@@ -1922,75 +1932,39 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
         1,
         "a read writes nothing: the old version's rows stand until a rebuild"
     );
-    v2.settle().await.unwrap();
-    assert_eq!(v2.rows("orders", "orders").await.unwrap().len(), 1);
+    assert!(
+        v2.tick().await.unwrap().done > 0,
+        "the new version rebuilds"
+    );
+    assert_eq!(refused(e.tick().await), codes::NEWER_VERSION);
+    assert_eq!(refused(e.settle().await), codes::NEWER_VERSION);
     assert_eq!(
         refused(e.rows("orders", "orders").await),
         codes::NEWER_VERSION,
         "rows a newer version built are refused, not read as none"
     );
-}
-
-pub async fn an_older_version_leaves_a_projection_a_newer_one_built<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
-    let old = w.engine("old");
-    let o = place(&old, 500).await;
-    place(&old, 13).await;
-    old.settle().await.unwrap();
-    let dead = old.dead_letters("orders").await.unwrap()[0].event;
-
-    // A deploy: the new version runs beside the old one on the same store.
-    let new = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            fails_on: Some(13),
-            ..OrderList::default()
-        }),
-        "new",
-    );
-    assert!(
-        new.tick().await.unwrap().done > 0,
-        "the new version rebuilds"
-    );
-    assert_eq!(refused(old.tick().await), codes::NEWER_VERSION);
     assert_eq!(
-        new.tick().await.unwrap().done,
+        refused(e.row("orders", "orders", &o.to_string()).await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(e.query("orders", &Query::table("orders")).await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(e.dead_letters("orders").await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(e.retry_dead_letter("orders", dead).await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(v2.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(v2.dead_letters("orders").await.unwrap().len(), 1);
+    assert_eq!(
+        v2.tick().await.unwrap().done,
         0,
-        "the old version reset nothing: one rebuild caught the new one up"
-    );
-    assert_eq!(refused(old.settle().await), codes::NEWER_VERSION);
-    assert_eq!(
-        refused(old.rows("orders", "orders").await),
-        codes::NEWER_VERSION
-    );
-    assert_eq!(
-        refused(old.row("orders", "orders", &o.to_string()).await),
-        codes::NEWER_VERSION
-    );
-    assert_eq!(
-        refused(old.query("orders", &Query::table("orders")).await),
-        codes::NEWER_VERSION
-    );
-    assert_eq!(
-        refused(old.dead_letters("orders").await),
-        codes::NEWER_VERSION
-    );
-    assert_eq!(
-        refused(old.retry_dead_letter("orders", dead).await),
-        codes::NEWER_VERSION
-    );
-    assert_eq!(new.rows("orders", "orders").await.unwrap().len(), 1);
-    assert_eq!(new.dead_letters("orders").await.unwrap().len(), 1);
-    assert_eq!(
-        new.tick().await.unwrap().done,
-        0,
-        "the old version wrote nothing"
+        "the old version wrote nothing: one rebuild caught the new one up"
     );
 }
 
