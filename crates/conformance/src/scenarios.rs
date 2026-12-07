@@ -32,10 +32,21 @@ fn kinds(events: &[Event]) -> Vec<&str> {
 
 async fn place<S: Store>(e: &Engine<S>, total: i64) -> Uuid {
     let o = id();
+    place_as(e, o, total).await;
+    o
+}
+
+/// Places the order under the id `o`, for a scenario that knew it before.
+async fn place_as<S: Store>(e: &Engine<S>, o: Uuid, total: i64) {
     e.submit(sub("order.place", json!({ "order": o, "total": total })))
         .await
         .unwrap();
-    o
+}
+
+/// Closes order `o`; answers its `OrderClosed`.
+async fn close<S: Store>(e: &Engine<S>, o: Uuid) -> Event {
+    let closed = e.submit(sub("order.close", json!({ "order": o }))).await;
+    closed.unwrap().events.remove(0)
 }
 
 async fn pay<S: Store>(e: &Engine<S>, o: Uuid) {
@@ -236,9 +247,7 @@ pub async fn an_answer_that_keeps_nothing_lets_a_resend_decide_again<B: Backend>
             w.store.answer(early.key).await.unwrap().is_none(),
             "{command}"
         );
-        e.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-            .await
-            .unwrap();
+        place_as(&e, o, 1).await;
         let applied = e.submit(early.clone()).await.unwrap();
         assert!(!applied.replayed, "{command}: the key decided again");
         assert_eq!(kinds(&applied.events), ["OrderPaid"], "{command}");
@@ -282,10 +291,7 @@ pub async fn a_refusal_that_loses_its_key_answers_what_the_key_holds<B: Backend>
     flaky.race_on(
         |u| appends(u, "RecurringRan") && !appends(u, "OrderPaid"),
         Box::pin(async move {
-            other
-                .submit(sub("order.place", json!({ "order": o, "total": 100 })))
-                .await
-                .unwrap();
+            place_as(&other, o, 100).await;
             let mut rival = sub("order.pay", json!({ "charge": "cash", "order": o }));
             rival.key = key;
             other.submit(rival).await.unwrap();
@@ -307,9 +313,7 @@ pub async fn a_recurring_run_another_runner_recorded_first_runs_once<B: Backend>
         let (a, flaky) = w.flaky_with(pays(&w, o), "a");
         let other = w.engine_with(pays(&w, o), "b");
         if placed {
-            a.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-                .await
-                .unwrap();
+            place_as(&a, o, 1).await;
         }
         // Before the run commits, another runner runs the period and records it.
         let key = recurring_key("shop.pay", crate::START.0 / 1000);
@@ -708,9 +712,7 @@ pub async fn a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_peri
         });
         let (a, flaky) = w.flaky_with(model, "a");
         if placed {
-            a.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-                .await
-                .unwrap();
+            place_as(&a, o, 1).await;
         }
         let key = recurring_key("shop.settle", crate::START.0 / 1000);
         flaky.crash_on(move |u| u.appends.iter().any(|a| a.stream == recurring_stream(key)));
@@ -724,9 +726,7 @@ pub async fn a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_peri
         a.settle().await.unwrap();
         // Placed now, the order is not paid again this period.
         if !placed {
-            a.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-                .await
-                .unwrap();
+            place_as(&a, o, 1).await;
         }
         for _ in 0..3 {
             w.advance(10_000);
@@ -1361,14 +1361,11 @@ pub async fn a_wait_ends_when_its_event_arrives<B: Backend>(b: &B) {
         e.process(p).await.unwrap().pending.map(|(k, _)| k),
         Some("closed".into())
     );
-    let closed = e
-        .submit(sub("order.close", json!({ "order": o })))
-        .await
-        .unwrap();
+    let closed = close(&e, o).await;
     e.settle().await.unwrap();
     assert_eq!(
         finished(&e, p).await,
-        Some(Finished::Completed(json!(closed.events[0].id)))
+        Some(Finished::Completed(json!(closed.id)))
     );
 }
 
@@ -1377,9 +1374,7 @@ pub async fn a_wait_for_an_event_already_recorded_ends_at_once<B: Backend>(b: &B
     let e = w.engine("a");
     let o = place(&e, 5).await;
     pay(&e, o).await;
-    e.submit(sub("order.close", json!({ "order": o })))
-        .await
-        .unwrap();
+    close(&e, o).await;
     let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     assert!(completed(&e, p).await);
@@ -1396,10 +1391,7 @@ pub async fn a_wait_for_an_event_recorded_while_it_is_requested_ends<B: Backend>
     flaky.race_on(
         |u| appends(u, "StepRequested"),
         Box::pin(async move {
-            other
-                .submit(sub("order.close", json!({ "order": o })))
-                .await
-                .unwrap();
+            close(&other, o).await;
             other.settle().await.unwrap();
         }),
     );
@@ -1482,9 +1474,7 @@ async fn wait_stored_as<B: Backend>(
         .expect("the wait is pending");
     change(&mut row);
     rewrite(&*w.store, Work { lease: None, ..row }).await;
-    e.submit(sub("order.close", json!({ "order": o })))
-        .await
-        .unwrap();
+    close(&e, o).await;
     (e, p, o)
 }
 
@@ -1559,9 +1549,7 @@ pub async fn an_event_that_cannot_be_dispatched_stops_nothing_else<B: Backend>(b
     );
     let newer = place(&new, 1).await;
     let o = id();
-    old.submit(sub("order.place", json!({ "order": o, "total": 2 })))
-        .await
-        .unwrap();
+    place_as(&old, o, 2).await;
     pay(&new, o).await;
     let label = start(&old, "label", o).await;
 
