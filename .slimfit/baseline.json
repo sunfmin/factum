@@ -849,6 +849,17 @@
       "reason": "Deep enough: one concept (what a process asks for, its stream's events, the pure fold and advance) behind a small interface the engine uses as is; Next's constructors hide the serialize-or-stuck rule, advance hides the stuck checks. The 6 commits in 90 days were behaviour fixes (Unknown outcome, non-null params, dead Advance::Done/Progress::ok removed), not a seam moving; splitting it would spread one concept over several files."
     }
   ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/conformance/src/sim.rs",
+      "start": 51,
+      "end": 699,
+      "function": "Rng::from_seed",
+      "hash": "64ffc335adce6aa7",
+      "reason": "The seeded simulation (ADR 0015) is itself a check, not code a user path runs: its one caller is the sim binary, which the gate runs in processes coverage does not record: truefit sim (kept failing seeds, then 100 new ones) reads its verdict, and models/traces.sh checks seeds 1-10 and every kept seed, step by step, as traces of models/ExactlyOnce.tla. sim::run takes a seed, prints and returns nothing, so a test calling it would only run the lines; one past that interface would test the simulation's internals, which ADR 0014 rules out, and repeat what the gate already runs."
+    }
+  ],
   "kept_levels": [
     {
       "suite": "rust",
