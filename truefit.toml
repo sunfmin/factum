@@ -120,7 +120,7 @@ check = ["test projection_rows_follow_the_log_and_rebuild_the_same, two_projecto
 
 [[promise]]
 name = "stale-projection-rebuilt-by-the-loop"
-says = "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters). An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there."
+says = "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters), unless a newer version built it. An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there."
 source = "docs/adr/0008-a-read-never-rebuilds.md:6"
 check = ["test a_change_to_a_projections_tables_rebuilds_it, a_read_never_serves_rows_another_version_built, a_projection_skips_an_event_it_fails_on, a_projection_that_writes_an_undeclared_table_fails_the_event, a_projection_that_stops_holds_until_rebuilt"]
 
@@ -257,7 +257,7 @@ check = ["test a_read_never_serves_rows_another_version_built"]
 
 [[promise]]
 name = "a-read-answers-other-code-unbuilt"
-says = "every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by other code as not yet built."
+says = "every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by older code as not yet built."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
 check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
 why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
@@ -267,6 +267,20 @@ name = "no-rows-of-another-version"
 says = "A read thus never serves, nor a retry writes to, rows another version made."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
 check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
+why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
+
+[[promise]]
+name = "older-version-leaves-a-newer-projection"
+says = "A projection whose checkpoint carries a higher version than the code running now is refused `newer_version`: the loop neither rebuilds nor follows it, and every read refuses it rather than answer no rows."
+source = "docs/adr/0008-a-read-never-rebuilds.md:10"
+check = ["test an_older_version_leaves_a_projection_a_newer_one_built, a_read_never_serves_rows_another_version_built"]
+why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
+
+[[promise]]
+name = "explicit-rebuild-at-an-older-version"
+says = "A program rolled back on purpose calls `Engine::rebuild`, which starts the projection anew at its own version, whatever built it; the next tick catches it up."
+source = "docs/adr/0008-a-read-never-rebuilds.md:12"
+check = ["test a_rolled_back_version_rebuilds_a_projection_on_purpose"]
 why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
 
 [[promise]]

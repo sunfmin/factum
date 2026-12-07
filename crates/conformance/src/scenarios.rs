@@ -1924,7 +1924,103 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
     );
     v2.settle().await.unwrap();
     assert_eq!(v2.rows("orders", "orders").await.unwrap().len(), 1);
-    assert!(e.rows("orders", "orders").await.unwrap().is_empty());
+    assert_eq!(
+        refused(e.rows("orders", "orders").await),
+        codes::NEWER_VERSION,
+        "rows a newer version built are refused, not read as none"
+    );
+}
+
+pub async fn an_older_version_leaves_a_projection_a_newer_one_built<B: Backend>(b: &B) {
+    let w = World::with_orders(
+        b,
+        OrderList {
+            fails_on: Some(13),
+            ..OrderList::default()
+        },
+    );
+    let old = w.engine("old");
+    let o = place(&old, 500).await;
+    place(&old, 13).await;
+    old.settle().await.unwrap();
+    let dead = old.dead_letters("orders").await.unwrap()[0].event;
+
+    // A deploy: the new version runs beside the old one on the same store.
+    let new = w.engine_with(
+        w.shop(OrderList {
+            version: 2,
+            fails_on: Some(13),
+            ..OrderList::default()
+        }),
+        "new",
+    );
+    assert!(
+        new.tick().await.unwrap().done > 0,
+        "the new version rebuilds"
+    );
+    assert_eq!(refused(old.tick().await), codes::NEWER_VERSION);
+    assert_eq!(
+        new.tick().await.unwrap().done,
+        0,
+        "the old version reset nothing: one rebuild caught the new one up"
+    );
+    assert_eq!(refused(old.settle().await), codes::NEWER_VERSION);
+    assert_eq!(
+        refused(old.rows("orders", "orders").await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(old.row("orders", "orders", &o.to_string()).await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(old.query("orders", &Query::table("orders")).await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(old.dead_letters("orders").await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(
+        refused(old.retry_dead_letter("orders", dead).await),
+        codes::NEWER_VERSION
+    );
+    assert_eq!(new.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(new.dead_letters("orders").await.unwrap().len(), 1);
+    assert_eq!(
+        new.tick().await.unwrap().done,
+        0,
+        "the old version wrote nothing"
+    );
+}
+
+pub async fn a_rolled_back_version_rebuilds_a_projection_on_purpose<B: Backend>(b: &B) {
+    let w = World::new(b);
+    let new = w.engine_with(
+        w.shop(OrderList {
+            version: 2,
+            ..OrderList::default()
+        }),
+        "new",
+    );
+    place(&new, 500).await;
+    place(&new, 700).await;
+    new.settle().await.unwrap();
+
+    let old = w.engine("old");
+    assert_eq!(refused(old.settle().await), codes::NEWER_VERSION);
+    assert_eq!(refused(old.rebuild("nothing").await), codes::UNKNOWN);
+    old.rebuild("orders").await.unwrap();
+    assert!(
+        old.rows("orders", "orders").await.unwrap().is_empty(),
+        "rebuilt from the start, not yet caught up"
+    );
+    old.settle().await.unwrap();
+    assert_eq!(old.rows("orders", "orders").await.unwrap().len(), 2);
+    assert!(
+        new.rows("orders", "orders").await.unwrap().is_empty(),
+        "to the new version, the old one's rows are not yet built"
+    );
 }
 
 // ---- reading old events and snapshots ----

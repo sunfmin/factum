@@ -204,6 +204,8 @@ macro_rules! suite {
             two_projectors_apply_each_event_once,
             a_projection_that_stops_holds_until_rebuilt,
             a_read_never_serves_rows_another_version_built,
+            an_older_version_leaves_a_projection_a_newer_one_built,
+            a_rolled_back_version_rebuilds_a_projection_on_purpose,
             old_events_are_read_in_their_current_shape,
             snapshots_change_no_answer,
             queries_filter_and_order_by_declared_columns,

@@ -201,4 +201,7 @@ pub mod codes {
     pub const LEASE_LOST: &str = "lease_lost";
     /// A query names a table or column its projection does not declare.
     pub const INVALID_QUERY: &str = "invalid_query";
+    /// A newer version of the program built the projection: this one
+    /// neither reads nor rebuilds it, short of an explicit rebuild (ADR 0008).
+    pub const NEWER_VERSION: &str = "newer_version";
 }

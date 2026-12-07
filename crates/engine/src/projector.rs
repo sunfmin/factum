@@ -3,10 +3,12 @@
 //!
 //! A projection is **current** when its checkpoint was built by the code
 //! running now: the same version and the same tables. Only the projector
-//! (`tick`) makes it so, by rebuilding it; every read takes it as it is. A
-//! read of a projection that is not current answers as of a rebuild not yet
-//! begun: no rows, no dead letters. So no read writes, and none serves rows
-//! or retries dead letters another version made.
+//! (`tick`) makes it so, by rebuilding it, or an explicit `rebuild`; every
+//! read takes it as it is. A read of a projection that is not current
+//! answers as of a rebuild not yet begun: no rows, no dead letters. So no
+//! read writes, and none serves rows or retries dead letters another
+//! version made. One a newer version built is refused `newer_version`, to
+//! the loop and every read alike (ADR 0008).
 
 use factum_core::{Event, OnFailure, Projection, Query, RowOp, Table, Uuid, Value, Version, codes};
 use factum_store::{Batch, Checkpoint, DeadLetter, Store, StoreError};
@@ -86,7 +88,8 @@ impl<S: Store> Engine<S> {
     }
 
     /// The checkpoint of `name` if it was built as `version` with `tables`;
-    /// `None` if it was not built yet, or by other code.
+    /// `None` if it was not built yet, or by older code or other tables.
+    /// Refused `newer_version` if a newer version built it (ADR 0008).
     async fn current(
         &self,
         name: &str,
@@ -94,16 +97,26 @@ impl<S: Store> Engine<S> {
         tables: &[Table],
     ) -> Result<Option<Checkpoint>, Error> {
         let schema = schema(tables)?;
-        Ok(self
-            .store
-            .checkpoint(name)
-            .await?
-            .filter(|c| c.version == version && c.schema == schema))
+        let Some(c) = self.store.checkpoint(name).await? else {
+            return Ok(None);
+        };
+        if c.version > version {
+            return Err(rejected(
+                codes::NEWER_VERSION,
+                format!(
+                    "{name} was built by version {}, newer than this program's {version}: \
+                     hand over to the newer program, or rebuild it on purpose",
+                    c.version
+                ),
+            ));
+        }
+        Ok((c.version == version && c.schema == schema).then_some(c))
     }
 
-    /// Where `name` stands, rebuilt from the start if it is not current.
-    /// Only the loops call this: it is the one write that makes a
-    /// projection current.
+    /// Where `name` stands, rebuilt from the start if it is not current;
+    /// refused `newer_version`, untouched, if a newer version built it.
+    /// Only the loops call this: besides an explicit `rebuild`, it is the
+    /// one write that makes a projection current.
     pub(crate) async fn make_current(
         &self,
         name: &str,
@@ -113,6 +126,12 @@ impl<S: Store> Engine<S> {
         if let Some(c) = self.current(name, version, tables).await? {
             return Ok(c);
         }
+        self.reset(name, version, tables).await
+    }
+
+    /// Drops `name`'s rows and dead letters and starts it at the log's
+    /// start, as `version` with `tables`.
+    async fn reset(&self, name: &str, version: u32, tables: &[Table]) -> Result<Checkpoint, Error> {
         let schema = schema(tables)?;
         self.store
             .reset_projection(name, version, &schema, tables)
@@ -123,6 +142,17 @@ impl<S: Store> Engine<S> {
             position: Default::default(),
             stopped: false,
         })
+    }
+
+    /// Rebuilds `projection` from the start as the code running now builds
+    /// it, whatever version built it: the way back for a program rolled
+    /// back on purpose below the version that holds it (ADR 0008). Its rows
+    /// and dead letters go; the next tick catches it up. Refused `unknown`
+    /// if the model declares no such projection.
+    pub async fn rebuild(&self, projection: &str) -> Result<(), Error> {
+        let p = self.projection(projection)?;
+        self.reset(projection, p.version(), &p.tables()).await?;
+        Ok(())
     }
 
     /// The projection `name`, if current, and the declared table `table`.
@@ -279,15 +309,23 @@ impl<S: Store> Engine<S> {
     }
 
     /// Catches every projection up with the log. Answers how many events it
-    /// projected.
+    /// projected; or, once the rest are caught up, refused `newer_version`
+    /// if a newer version built one of them.
     pub(crate) async fn project(&self, now: Instant) -> Result<usize, Error> {
-        let mut done = 0;
+        let (mut done, mut refused) = (0, None);
         for p in &self.model.projections {
-            done += self
+            match self
                 .follow(Keeper::Projection(p.as_ref()), now, &mut Vec::new())
-                .await?;
+                .await
+            {
+                Ok(n) => done += n,
+                Err(e @ Error::Rejected(_)) => {
+                    refused.get_or_insert(e);
+                }
+                Err(e) => return Err(e),
+            }
         }
-        Ok(done)
+        refused.map_or(Ok(done), Err)
     }
 
     // ---- reads ----
