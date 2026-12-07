@@ -1,0 +1,16 @@
+{
+  "tree": "de008304d6ae610883a532a6d667e7972c6837a0+d1fba762150c532c",
+  "picker": "codex:01a24f78-f670-79a3-89e1-1ada8f2cbe1a:default",
+  "author": "claude-code:30de1a9a-a9ca-56d5-9c34-41ca6c2b2ef1:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/conformance/src/scenarios.rs:1794:9: delete field version from struct OrderList expression in a_fill_sets_only_the_fields_a_row_lacks",
+        "why": "Both engines would use the default projection version, so the final comparison could pass by reading the original rows without replaying any events.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 73
+}

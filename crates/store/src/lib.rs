@@ -358,14 +358,17 @@ pub fn apply_op(row: Option<Value>, op: &RowOp) -> Option<Value> {
     match op {
         RowOp::Put { row, .. } => Some(row.clone()),
         RowOp::Delete { .. } => None,
-        RowOp::Merge { fields, .. } => {
+        RowOp::Merge { fields, .. } | RowOp::Fill { fields, .. } => {
+            let fill = matches!(op, RowOp::Fill { .. });
             let mut merged = match row {
                 Some(Value::Object(m)) => m,
                 _ => serde_json::Map::new(),
             };
             if let Value::Object(fields) = fields {
                 for (k, v) in fields {
-                    merged.insert(k.clone(), v.clone());
+                    if !(fill && merged.contains_key(k)) {
+                        merged.insert(k.clone(), v.clone());
+                    }
                 }
             }
             Some(Value::Object(merged))
@@ -378,6 +381,7 @@ pub fn op_target(op: &RowOp) -> (&str, &str) {
     match op {
         RowOp::Put { table, key, .. }
         | RowOp::Merge { table, key, .. }
+        | RowOp::Fill { table, key, .. }
         | RowOp::Delete { table, key } => (table, key),
     }
 }

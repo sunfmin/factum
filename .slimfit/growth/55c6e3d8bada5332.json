@@ -1,0 +1,10 @@
+{
+  "tree": "de008304d6ae610883a532a6d667e7972c6837a0+d1fba762150c532c",
+  "lines": 71,
+  "serves": "factum#128",
+  "considered": "Fill shares Merge's arm in apply_op (one flag, no second loop) and op_target's arm; the scenario reuses OrderList behind a with_firsts flag and the existing place/pay/engine_with helpers rather than a new projection; the rest is the scenario, its firsts() ops and the truefit promise.",
+  "reviewer": "codex:01a24f78-f4a7-7403-b4d5-86a83aa99524:default",
+  "author": "claude-code:30de1a9a-a9ca-56d5-9c34-41ca6c2b2ef1:opus",
+  "cut": "In crates/conformance/src/scenarios.rs, build one expected map keyed by order ID and compare both the live and rebuilt `firsts` tables against it, replacing the two point reads, the saved snapshot, and both sorts while retaining the absent-row, null-preservation, and replay checks.",
+  "answer": "Made: one expected table compared against the built and the rebuilt rows; the point reads and the saved snapshot are gone. The built rows are read before the rebuild (the older engine refuses a read once version 2 built), and an empty read before the rebuild settles was added so the picked mutant (same version both sides) is killed."
+}

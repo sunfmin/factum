@@ -789,6 +789,9 @@ pub struct OrderList {
     pub with_customer: bool,
     /// Also declares a table `paid`, an empty row at each paid order's key.
     pub with_paid: bool,
+    /// Also declares a table `firsts`, kept by Fill: what each order's
+    /// first event set stays.
+    pub with_firsts: bool,
 }
 
 impl Default for OrderList {
@@ -800,6 +803,7 @@ impl Default for OrderList {
             strays_on: None,
             with_customer: false,
             with_paid: false,
+            with_firsts: false,
         }
     }
 }
@@ -820,6 +824,9 @@ impl Projection for OrderList {
         if self.with_paid {
             tables.push(Table::new("paid", &[]));
         }
+        if self.with_firsts {
+            tables.push(Table::new("firsts", &[]));
+        }
         tables
     }
     fn on_failure(&self) -> OnFailure {
@@ -835,6 +842,9 @@ impl Projection for OrderList {
             key: key.clone(),
             fields: json!({ "status": s }),
         };
+        if self.with_firsts {
+            return Ok(firsts(&key, e));
+        }
         Ok(match e.kind.as_str() {
             "OrderPlaced" if Some(e.data["total"].as_i64().unwrap_or(0)) == self.strays_on => {
                 vec![RowOp::Put {
@@ -866,6 +876,33 @@ impl Projection for OrderList {
             "OrderClosed" => vec![status("closed")],
             _ => Vec::new(),
         })
+    }
+}
+
+/// The `firsts` row of an order: placing fills it into an absent row;
+/// paying merges a null `note`, then fills `first`, `note` and `paid` twice,
+/// which keeps `first` and the null and adds only `paid`.
+fn firsts(key: &str, e: &Event) -> Vec<RowOp> {
+    let fill = |fields: Value| RowOp::Fill {
+        table: "firsts".into(),
+        key: key.into(),
+        fields,
+    };
+    match e.kind.as_str() {
+        "OrderPlaced" => vec![fill(json!({ "first": "placed", "total": e.data["total"] }))],
+        "OrderPaid" => {
+            let paid = fill(json!({ "first": "paid", "note": "paid", "paid": true }));
+            vec![
+                RowOp::Merge {
+                    table: "firsts".into(),
+                    key: key.into(),
+                    fields: json!({ "note": null }),
+                },
+                paid.clone(),
+                paid,
+            ]
+        }
+        _ => Vec::new(),
     }
 }
 

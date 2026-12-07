@@ -3,9 +3,9 @@
 ## Decision
 
 A projection is pure code that turns each event into row changes (put,
-merge, delete) of the tables it **declares**: rows are JSON objects under a
+merge, fill, delete) of the tables it **declares**: rows are JSON objects under a
 key; declared columns are what **queries** filter (`= <> < <= > >=`) and
-order by, and declared indexes make them fast. It reads only **final** events in commit order; rows and checkpoint move together.
+order by, and declared indexes make them fast. A fill sets only the fields a row lacks, so a field keeps what a key's first event set, though the projection reads no row. It reads only **final** events in commit order; rows and checkpoint move together.
 
 **Projection tables are declared**, and a change to them rebuilds the
 projection as a new version does: no one has to remember to bump the
