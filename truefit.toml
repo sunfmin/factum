@@ -63,7 +63,7 @@ tests = "cargo test --workspace -q -- --list 2>/dev/null"
 name = "events-never-edited"
 says = "Never edited."
 source = "docs/adr/0002-events-are-facts-in-one-append-only-log.md:5"
-kept = "the Store trait has no method that edits or removes an event: commit only appends, at the versions the writer read"
+check = ["test no_write_changes_an_event_in_the_log"]
 
 [[promise]]
 name = "ended-stream-refuses"

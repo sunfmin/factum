@@ -8,10 +8,10 @@ use factum::{
     Value, Version, codes,
 };
 use factum_core::{
-    Recurring, Work, WorkChange, WorkKind, recurring_key, recurring_stream, schedule_key,
+    Position, Recurring, Work, WorkChange, WorkKind, recurring_key, recurring_stream, schedule_key,
     start_key, step_key,
 };
-use factum_store::{AnswerResult, Batch, StoreError, Unit};
+use factum_store::{AnswerResult, Append, Batch, StoreError, Unit};
 use serde_json::json;
 
 use crate::domain::{EXPIRES_MS, LIMIT, OrderList, PICKUP_MS, TALLY, unwritable};
@@ -2067,6 +2067,71 @@ pub async fn old_events_are_read_in_their_current_shape<B: Backend>(b: &B) {
             .unwrap()["currency"],
         "JPY"
     );
+}
+
+/// Every kind of write the engine makes leaves the events already in the log
+/// as they were committed, and so does a writer that tries to change one.
+pub async fn no_write_changes_an_event_in_the_log<B: Backend>(b: &B) {
+    let fails = OrderList {
+        fails_on: Some(13),
+        ..OrderList::default()
+    };
+    let w = World::with_orders(b, fails);
+    // An event in an older shape, upcast by everything that reads it below.
+    let old = w.engine_with(
+        factum::Model::new().command::<crate::domain::old::OldPlace>(),
+        "old",
+    );
+    let o = place(&old, 13).await;
+    let log = async || {
+        let store = b.reopen(&w.store);
+        store.read_log(Position::default(), 1_000).await.unwrap()
+    };
+    let first = log().await;
+    assert_eq!(kinds(&first)[0], "OrderPlaced");
+
+    // Work put, claimed, renewed and done; snapshots; rows; a dead letter.
+    let every = Options {
+        snapshot_every: 1,
+        ..Options::default()
+    };
+    let e = w.engine_with_options(every, "a");
+    pay(&e, o).await;
+    e.settle().await.unwrap();
+    let task = e.claim_task("pack", "w1", 10_000).await.unwrap().unwrap();
+    e.heartbeat(&task, 10_000).await.unwrap();
+    e.finish_task(&task, Ok(json!({ "box": 1 })), "w1")
+        .await
+        .unwrap();
+    e.settle().await.unwrap();
+    assert!(e.store().snapshot(&order(o)).await.unwrap().is_some());
+    let written = log().await;
+    assert_eq!(written[..first.len()], first);
+
+    // The dead letter retried, the projection rebuilt, an event rewritten.
+    let fixed = w.engine_with(w.shop(OrderList::default()), "fixed");
+    let dead = fixed.dead_letters("orders").await.unwrap()[0].event;
+    assert!(fixed.retry_dead_letter("orders", dead).await.unwrap());
+    fixed.rebuild("orders").await.unwrap();
+    fixed.settle().await.unwrap();
+    let mut edited = first[0].clone();
+    edited.data = json!({ "total": 1 });
+    let edit = Unit {
+        appends: vec![Append {
+            stream: order(o),
+            expected: Version(0),
+            events: vec![edited],
+        }],
+        ..Unit::default()
+    };
+    assert_eq!(
+        e.store().commit(edit).await,
+        Err(StoreError::Conflict(order(o)))
+    );
+    assert_eq!(log().await, written);
+    let stream = e.store().read_stream(&order(o), Version(0)).await.unwrap();
+    let of_order = written.into_iter().filter(|ev| ev.stream == order(o));
+    assert_eq!(stream, of_order.collect::<Vec<_>>());
 }
 
 pub async fn snapshots_change_no_answer<B: Backend>(b: &B) {
