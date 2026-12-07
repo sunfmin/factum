@@ -1789,6 +1789,38 @@ pub async fn projection_rows_follow_the_log_and_rebuild_the_same<B: Backend>(b: 
     assert_eq!(again, before);
 }
 
+pub async fn a_fill_sets_only_the_fields_a_row_lacks<B: Backend>(b: &B) {
+    let firsts = |version| OrderList {
+        version,
+        with_firsts: true,
+        ..OrderList::default()
+    };
+    let w = World::with_orders(b, firsts(1));
+    let e = w.engine("a");
+    let (o1, o2) = (place(&e, 500).await, place(&e, 700).await);
+    pay(&e, o1).await;
+    e.settle().await.unwrap();
+    assert_eq!(
+        e.row("orders", "firsts", &o2.to_string()).await.unwrap(),
+        Some(json!({ "first": "placed", "total": 700 })),
+        "a fill creates an absent row"
+    );
+    assert_eq!(
+        e.row("orders", "firsts", &o1.to_string()).await.unwrap(),
+        Some(json!({ "first": "placed", "total": 500, "note": null, "paid": true })),
+        "a fill keeps every field present, null too, and adds the ones lacking"
+    );
+
+    let rows = e.rows("orders", "firsts").await.unwrap();
+    let rebuilt = w.engine_with(w.shop(firsts(2)), "b");
+    rebuilt.settle().await.unwrap();
+    let mut again = rebuilt.rows("orders", "firsts").await.unwrap();
+    let mut before = rows;
+    again.sort_by(|x, y| x.0.cmp(&y.0));
+    before.sort_by(|x, y| x.0.cmp(&y.0));
+    assert_eq!(again, before, "replayed, the fills give the same rows");
+}
+
 pub async fn one_tick_catches_a_projection_up_batch_by_batch<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine_with_options(

@@ -119,6 +119,12 @@ source = "docs/adr/0007-projection-tables-are-declared.md:8"
 check = ["test projection_rows_follow_the_log_and_rebuild_the_same, two_projectors_apply_each_event_once"]
 
 [[promise]]
+name = "a-fill-sets-only-what-a-row-lacks"
+says = "A fill sets only the fields a row lacks, so a field keeps what a key's first event set, though the projection reads no row."
+source = "docs/adr/0007-projection-tables-are-declared.md:8"
+check = ["test a_fill_sets_only_the_fields_a_row_lacks"]
+
+[[promise]]
 name = "stale-projection-rebuilt-by-the-loop"
 says = "A new version, or any change to its tables, makes it not current, and the engine's loop rebuilds it from the whole log; a read never writes, and reads one that is not current as not yet built (no rows, no dead letters), unless a newer version built it. An event it fails on, or that writes an undeclared table, becomes a **dead letter**: skipped, or (declared `stop`) held there."
 source = "docs/adr/0008-a-read-never-rebuilds.md:6"

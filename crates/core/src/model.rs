@@ -316,13 +316,22 @@ pub enum RowOp {
         key: String,
         fields: Value,
     },
+    /// Sets only the given fields the row lacks: a field present keeps its
+    /// value, null included. Creates the row if absent. What a projection
+    /// uses to keep the value a key's first event set.
+    Fill {
+        table: String,
+        key: String,
+        fields: Value,
+    },
     Delete {
         table: String,
         key: String,
     },
 }
 
-/// Keeps read-model rows from the log. Pure: an event in, row changes out.
+/// Keeps read-model rows from the log. Pure: an event in, row changes out
+/// (`RowOp`: Put, Merge, Fill, Delete); it reads no row.
 pub trait Projection: Send + Sync + 'static {
     fn name(&self) -> &str;
     /// A new version drops the rows and rebuilds them from the whole log;
