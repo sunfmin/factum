@@ -71,6 +71,19 @@ async fn finished<S: Store>(e: &Engine<S>, p: Uuid) -> Option<Finished> {
     e.process(p).await.unwrap().finished
 }
 
+async fn completed<S: Store>(e: &Engine<S>, p: Uuid) -> bool {
+    matches!(finished(e, p).await, Some(Finished::Completed(_)))
+}
+
+/// A new process of `name`, one whose input is only its order, for `o`.
+async fn start<S: Store>(e: &Engine<S>, name: &str, o: Uuid) -> Uuid {
+    let p = id();
+    e.start(name, p, json!({ "order": o }), ann())
+        .await
+        .unwrap();
+    p
+}
+
 async fn checkout<S: Store>(e: &Engine<S>, total: i64) -> (Uuid, Uuid) {
     let o = place(e, total).await;
     let p = id();
@@ -366,10 +379,7 @@ pub async fn code_that_hands_values_that_do_not_serialize_is_told_why<B: Backend
     }
     assert!(e.history(&order(o)).await.unwrap().is_empty());
     for name in ["step_unwritably", "complete_unwritably"] {
-        let p = id();
-        e.start(name, p, json!({ "order": o }), ann())
-            .await
-            .unwrap();
+        let p = start(&e, name, o).await;
         e.settle().await.unwrap();
         match finished(&e, p).await {
             Some(Finished::Stuck(why)) => assert!(why.contains("unwritable params"), "{why}"),
@@ -752,10 +762,7 @@ pub async fn a_call_whose_answer_was_lost_is_made_again_and_done_once<B: Backend
     );
     w.advance(30_000);
     bb.settle().await.unwrap();
-    assert!(matches!(
-        finished(&bb, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&bb, p).await);
     assert_eq!((w.payments.calls(), w.payments.charges()), (2, 1));
     assert_eq!(status(&bb, o).await, "paid");
 }
@@ -763,10 +770,7 @@ pub async fn a_call_whose_answer_was_lost_is_made_again_and_done_once<B: Backend
 pub async fn an_at_most_once_call_whose_answer_was_lost_ends_unknown<B: Backend>(b: &B) {
     let w = World::new(b);
     let (a, flaky) = w.flaky("a");
-    let p = id();
-    a.start("receipt", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&a, "receipt", id()).await;
     flaky.crash_on(|u| records_step(u, "print"));
     assert!(a.settle().await.is_err());
     w.advance(30_000);
@@ -838,10 +842,7 @@ pub async fn a_call_that_fails_for_now_is_tried_again_then_given_up<B: Backend>(
     w.advance(2_000);
     e.settle().await.unwrap();
     assert_eq!(w.payments.calls(), 3);
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
 
     w.payments.busy.store(3, Ordering::SeqCst);
     let (o, p) = checkout(&e, 500).await;
@@ -894,10 +895,7 @@ pub async fn a_retry_whose_lease_ran_out_meanwhile_changes_nothing<B: Backend>(b
     w.advance(2_000);
     a.settle().await.unwrap();
     assert_eq!(w.payments.calls(), 3);
-    assert!(matches!(
-        finished(&a, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&a, p).await);
 }
 
 pub async fn a_call_whose_lease_was_taken_over_is_not_made<B: Backend>(b: &B) {
@@ -922,10 +920,7 @@ pub async fn a_call_whose_lease_was_taken_over_is_not_made<B: Backend>(b: &B) {
         "a does not make its second call, under a lease b took over"
     );
     for (o, p) in [(o1, p1), (o2, p2)] {
-        assert!(matches!(
-            finished(&a, p).await,
-            Some(Finished::Completed(_))
-        ));
+        assert!(completed(&a, p).await);
         assert_eq!(count(&a, o, "OrderPaid").await, 1);
     }
 }
@@ -943,10 +938,7 @@ pub async fn two_runners_take_each_step_once<B: Backend>(b: &B) {
         y.unwrap();
     }
     for (o, p) in runs {
-        assert!(matches!(
-            finished(&a, p).await,
-            Some(Finished::Completed(_))
-        ));
+        assert!(completed(&a, p).await);
         assert_eq!(count(&a, o, "OrderPaid").await, 1);
     }
     assert_eq!((w.payments.calls(), w.payments.charges()), (5, 5));
@@ -966,10 +958,7 @@ pub async fn a_runner_that_dies_loses_its_process_to_another<B: Backend>(b: &B) 
     );
     w.advance(Options::default().advance_lease_ms);
     bb.settle().await.unwrap();
-    assert!(matches!(
-        finished(&bb, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&bb, p).await);
 }
 
 pub async fn starting_a_process_again<B: Backend>(b: &B) {
@@ -1139,10 +1128,7 @@ pub async fn a_result_whose_lease_ran_out_meanwhile_is_refused<B: Backend>(b: &B
 pub async fn a_wake_while_a_runner_holds_the_process_is_not_lost<B: Backend>(b: &B) {
     let w = World::new(b);
     let (a, flaky) = w.flaky("a");
-    let p = id();
-    a.start("label", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&a, "label", id()).await;
     a.tick().await.unwrap();
     assert_eq!(
         a.process(p).await.unwrap().pending.map(|(k, _)| k),
@@ -1223,10 +1209,7 @@ pub async fn a_task_whose_lease_ran_out_is_taken_over<B: Backend>(b: &B) {
 pub async fn an_at_most_once_task_whose_lease_ran_out_ends_unknown<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");
-    let p = id();
-    e.start("print", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "print", id()).await;
     e.settle().await.unwrap();
     e.claim_task("print", "w1", 5_000).await.unwrap().unwrap();
     w.advance(5_000);
@@ -1372,10 +1355,7 @@ pub async fn a_wait_ends_when_its_event_arrives<B: Backend>(b: &B) {
     let e = w.engine("a");
     let o = place(&e, 5).await;
     pay(&e, o).await;
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     assert_eq!(
         e.process(p).await.unwrap().pending.map(|(k, _)| k),
@@ -1400,15 +1380,9 @@ pub async fn a_wait_for_an_event_already_recorded_ends_at_once<B: Backend>(b: &B
     e.submit(sub("order.close", json!({ "order": o })))
         .await
         .unwrap();
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
 }
 
 /// The event lands, and is dispatched, after the runner looked for it and
@@ -1429,25 +1403,16 @@ pub async fn a_wait_for_an_event_recorded_while_it_is_requested_ends<B: Backend>
             other.settle().await.unwrap();
         }),
     );
-    let p = id();
-    a.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&a, "pickup", o).await;
     a.settle().await.unwrap();
-    assert!(matches!(
-        finished(&a, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&a, p).await);
 }
 
 pub async fn a_wait_times_out<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");
     let o = place(&e, 5).await;
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     w.advance(PICKUP_MS - 1);
     e.settle().await.unwrap();
@@ -1507,10 +1472,7 @@ async fn wait_stored_as<B: Backend>(
     let e = w.engine("a");
     let o = place(&e, 5).await;
     pay(&e, o).await;
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     let mut row = w
         .store
@@ -1534,19 +1496,13 @@ pub async fn work_rows_in_the_stored_shape_still_run<B: Backend>(b: &B) {
     )
     .await;
     e.settle().await.unwrap();
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
     assert_eq!(w.payments.charges(), 1);
 
     let w = World::new(b);
     let (e, p, _) = wait_stored_as(&w, |row| row.payload = json!({ "event": "OrderClosed" })).await;
     e.settle().await.unwrap();
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
 }
 
 fn fault<T: std::fmt::Debug>(result: Result<T, factum::Error>) {
@@ -1607,10 +1563,7 @@ pub async fn an_event_that_cannot_be_dispatched_stops_nothing_else<B: Backend>(b
         .await
         .unwrap();
     pay(&new, o).await;
-    let label = id();
-    old.start("label", label, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let label = start(&old, "label", o).await;
 
     let tick = old.tick().await.unwrap();
     let bad = new.history(&order(newer)).await.unwrap()[0].id;
@@ -1652,16 +1605,9 @@ pub async fn a_process_that_faults_stops_no_other<B: Backend>(b: &B) {
         }),
         "buggy",
     );
-    let (label, print) = (id(), id());
-    buggy
-        .start("label", label, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let label = start(&buggy, "label", id()).await;
     w.advance(1);
-    buggy
-        .start("print", print, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let print = start(&buggy, "print", id()).await;
 
     let tick = buggy.tick().await.unwrap();
     assert_eq!(
@@ -1690,11 +1636,7 @@ pub async fn a_process_that_faults_stops_no_other<B: Backend>(b: &B) {
 pub async fn a_process_its_model_no_longer_declares_ends_stuck<B: Backend>(b: &B) {
     let w = World::new(b);
     // A deploy that drops the label process while one is still running.
-    let p = id();
-    w.engine("old")
-        .start("label", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&w.engine("old"), "label", id()).await;
     let new = w.engine_with(with_tasks(|m| m), "new");
     new.settle().await.unwrap();
     assert_eq!(
@@ -2538,10 +2480,7 @@ pub async fn runners_in_parallel_do_each_thing_once<B: Backend>(b: &B) {
     }
     first.settle().await.unwrap();
     for (o, p) in runs {
-        assert!(
-            matches!(finished(&first, p).await, Some(Finished::Completed(_))),
-            "{p}"
-        );
+        assert!(completed(&first, p).await, "{p}");
         assert_eq!(count(&first, o, "OrderPaid").await, 1);
     }
     assert_eq!((w.payments.calls(), w.payments.charges()), (20, 20));
