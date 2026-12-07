@@ -57,6 +57,16 @@ async fn count<S: Store>(e: &Engine<S>, o: Uuid, kind: &str) -> usize {
         .count()
 }
 
+/// The order list's rows, as `e` reads them.
+async fn listed<S: Store>(e: &Engine<S>) -> Vec<(String, Value)> {
+    e.rows("orders", "orders").await.unwrap()
+}
+
+/// Order `o`'s row of the order list, as `e` reads it.
+async fn listing<S: Store>(e: &Engine<S>, o: Uuid) -> Option<Value> {
+    e.row("orders", "orders", &o.to_string()).await.unwrap()
+}
+
 async fn finished<S: Store>(e: &Engine<S>, p: Uuid) -> Option<Finished> {
     e.process(p).await.unwrap().finished
 }
@@ -1764,29 +1774,17 @@ pub async fn projection_rows_follow_the_log_and_rebuild_the_same<B: Backend>(b: 
     let (o1, o2) = (place(&e, 500).await, place(&e, 700).await);
     pay(&e, o1).await;
     e.settle().await.unwrap();
-    let rows = e.rows("orders", "orders").await.unwrap();
+    let rows = listed(&e).await;
     assert_eq!(rows.len(), 2);
     assert_eq!(
-        e.row("orders", "orders", &o1.to_string()).await.unwrap(),
+        listing(&e, o1).await,
         Some(json!({ "status": "paid", "total": 500, "currency": "JPY" }))
     );
-    assert_eq!(
-        e.row("orders", "orders", &o2.to_string())
-            .await
-            .unwrap()
-            .unwrap()["status"],
-        "placed"
-    );
+    assert_eq!(listing(&e, o2).await.unwrap()["status"], "placed");
 
-    let rebuilt = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "b",
-    );
+    let rebuilt = w.engine_with(w.shop(OrderList::at_version(2)), "b");
     rebuilt.settle().await.unwrap();
-    let mut again = rebuilt.rows("orders", "orders").await.unwrap();
+    let mut again = listed(&rebuilt).await;
     let mut before = rows;
     again.sort_by(|x, y| x.0.cmp(&y.0));
     before.sort_by(|x, y| x.0.cmp(&y.0));
@@ -1841,44 +1839,27 @@ pub async fn one_tick_catches_a_projection_up_batch_by_batch<B: Backend>(b: &B) 
     }
     e.tick().await.unwrap();
     assert_eq!(
-        e.rows("orders", "orders").await.unwrap().len(),
+        listed(&e).await.len(),
         3,
         "a catch-up reads on past its first batch"
     );
 }
 
 pub async fn a_projection_skips_an_event_it_fails_on<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     let good = place(&e, 14).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
-    assert!(
-        e.row("orders", "orders", &good.to_string())
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert_eq!(listed(&e).await.len(), 1);
+    assert!(listing(&e, good).await.is_some());
     let dead = e.dead_letters("orders").await.unwrap();
     assert_eq!(dead.len(), 1);
     assert_eq!(dead[0].event, e.history(&order(bad)).await.unwrap()[0].id);
 }
 
 pub async fn two_projectors_apply_each_event_once<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let (a, flaky) = w.flaky("a");
     place(&a, 13).await;
     place(&a, 14).await;
@@ -1890,7 +1871,7 @@ pub async fn two_projectors_apply_each_event_once<B: Backend>(b: &B) {
         }),
     );
     a.settle().await.unwrap();
-    assert_eq!(a.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&a).await.len(), 1);
     assert_eq!(
         a.dead_letters("orders").await.unwrap().len(),
         1,
@@ -1910,7 +1891,7 @@ pub async fn a_projection_that_stops_holds_until_rebuilt<B: Backend>(b: &B) {
     place(&e, 13).await;
     place(&e, 14).await;
     e.settle().await.unwrap();
-    let rows = e.rows("orders", "orders").await.unwrap();
+    let rows = listed(&e).await;
     assert_eq!(
         rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>(),
         [first.to_string()],
@@ -1918,47 +1899,31 @@ pub async fn a_projection_that_stops_holds_until_rebuilt<B: Backend>(b: &B) {
     );
     assert_eq!(e.dead_letters("orders").await.unwrap().len(), 1);
 
-    let fixed = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "b",
-    );
+    let fixed = w.engine_with(w.shop(OrderList::at_version(2)), "b");
     fixed.settle().await.unwrap();
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 3);
+    assert_eq!(listed(&fixed).await.len(), 3);
     assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
 }
 
 pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let o = place(&e, 500).await;
     place(&e, 13).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&e).await.len(), 1);
     let dead = e.dead_letters("orders").await.unwrap()[0].event;
 
     // A deploy: the new version runs beside the old one on the same store.
     let v2 = w.engine_with(
         w.shop(OrderList {
             version: 2,
-            fails_on: Some(13),
-            ..OrderList::default()
+            ..OrderList::failing_on(13)
         }),
         "b",
     );
-    assert!(v2.rows("orders", "orders").await.unwrap().is_empty());
-    assert_eq!(
-        v2.row("orders", "orders", &o.to_string()).await.unwrap(),
-        None
-    );
+    assert!(listed(&v2).await.is_empty());
+    assert_eq!(listing(&v2, o).await, None);
     assert!(
         v2.query("orders", &Query::table("orders"))
             .await
@@ -1966,7 +1931,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
             .is_empty()
     );
     assert_eq!(
-        e.rows("orders", "orders").await.unwrap().len(),
+        listed(&e).await.len(),
         1,
         "a read writes nothing: the old version's rows stand until a rebuild"
     );
@@ -1997,7 +1962,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
         refused(e.retry_dead_letter("orders", dead).await),
         codes::NEWER_VERSION
     );
-    assert_eq!(v2.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&v2).await.len(), 1);
     assert_eq!(v2.dead_letters("orders").await.unwrap().len(), 1);
     assert_eq!(
         v2.tick().await.unwrap().done,
@@ -2008,13 +1973,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
 
 pub async fn a_rolled_back_version_rebuilds_a_projection_on_purpose<B: Backend>(b: &B) {
     let w = World::new(b);
-    let new = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "new",
-    );
+    let new = w.engine_with(w.shop(OrderList::at_version(2)), "new");
     place(&new, 500).await;
     place(&new, 700).await;
     new.settle().await.unwrap();
@@ -2024,13 +1983,13 @@ pub async fn a_rolled_back_version_rebuilds_a_projection_on_purpose<B: Backend>(
     assert_eq!(refused(old.rebuild("nothing").await), codes::UNKNOWN);
     old.rebuild("orders").await.unwrap();
     assert!(
-        old.rows("orders", "orders").await.unwrap().is_empty(),
+        listed(&old).await.is_empty(),
         "rebuilt from the start, not yet caught up"
     );
     old.settle().await.unwrap();
-    assert_eq!(old.rows("orders", "orders").await.unwrap().len(), 2);
+    assert_eq!(listed(&old).await.len(), 2);
     assert!(
-        new.rows("orders", "orders").await.unwrap().is_empty(),
+        listed(&new).await.is_empty(),
         "to the new version, the old one's rows are not yet built"
     );
 }
@@ -2064,13 +2023,7 @@ pub async fn old_events_are_read_in_their_current_shape<B: Backend>(b: &B) {
         (2, json!("JPY"))
     );
     e.settle().await.unwrap();
-    assert_eq!(
-        e.row("orders", "orders", &o.to_string())
-            .await
-            .unwrap()
-            .unwrap()["currency"],
-        "JPY"
-    );
+    assert_eq!(listing(&e, o).await.unwrap()["currency"], "JPY");
 }
 
 pub async fn snapshots_change_no_answer<B: Backend>(b: &B) {
@@ -2175,22 +2128,11 @@ pub async fn queries_filter_and_order_by_declared_columns<B: Backend>(b: &B) {
 }
 
 pub async fn a_change_to_a_projections_tables_rebuilds_it<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
-    assert!(
-        e.row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(listing(&e, bad).await.is_none());
 
     let wider = w.engine_with(
         w.shop(OrderList {
@@ -2201,11 +2143,7 @@ pub async fn a_change_to_a_projections_tables_rebuilds_it<B: Backend>(b: &B) {
     );
     wider.settle().await.unwrap();
     assert!(
-        wider
-            .row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_some(),
+        listing(&wider, bad).await.is_some(),
         "same version, other tables: rebuilt"
     );
     assert!(wider.dead_letters("orders").await.unwrap().is_empty());
@@ -2223,13 +2161,13 @@ pub async fn a_projections_tables_keep_their_rows_apart<B: Backend>(b: &B) {
     let (o1, o2) = (place(&e, 500).await, place(&e, 700).await);
     pay(&e, o1).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 2);
+    assert_eq!(listed(&e).await.len(), 2);
     assert_eq!(
         e.rows("orders", "paid").await.unwrap(),
         vec![(o1.to_string(), json!({}))]
     );
     assert_eq!(
-        e.row("orders", "orders", &o1.to_string()).await.unwrap(),
+        listing(&e, o1).await,
         Some(json!({ "status": "paid", "total": 500, "currency": "JPY" })),
         "the same key in another table is another row"
     );
@@ -2260,7 +2198,7 @@ pub async fn a_projection_that_writes_an_undeclared_table_fails_the_event<B: Bac
         "{}",
         dead[0].error
     );
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&e).await.len(), 1);
     assert_eq!(refused(e.rows("orders", "strays").await), "invalid_query");
 }
 
@@ -2416,13 +2354,7 @@ pub async fn every_store_says_what_it_refused<B: Backend>(b: &B) {
 // ---- dead letters retried ----
 
 pub async fn a_dead_letter_retried_with_fixed_code_is_projected<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     place(&e, 14).await;
@@ -2437,21 +2369,14 @@ pub async fn a_dead_letter_retried_with_fixed_code_is_projected<B: Backend>(b: &
     let fixed = w.engine_with(w.shop(OrderList::default()), "fixed");
     assert!(fixed.retry_dead_letter("orders", dead).await.unwrap());
     assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
-    assert_eq!(
-        fixed
-            .row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .unwrap()["total"],
-        13
-    );
+    assert_eq!(listing(&fixed, bad).await.unwrap()["total"], 13);
     assert_eq!(
         refused(fixed.retry_dead_letter("orders", dead).await),
         "unknown"
     );
     fixed.settle().await.unwrap();
     assert_eq!(
-        fixed.rows("orders", "orders").await.unwrap().len(),
+        listed(&fixed).await.len(),
         2,
         "not rebuilt: same version, same tables"
     );
@@ -2469,38 +2394,26 @@ pub async fn a_stopped_projection_goes_on_once_its_dead_letter_is_retried<B: Bac
     place(&e, 13).await;
     place(&e, 14).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&e).await.len(), 1);
 
     let fixed = w.engine_with(w.shop(stops(None)), "fixed");
     let dead = fixed.dead_letters("orders").await.unwrap()[0].event;
     assert!(fixed.retry_dead_letter("orders", dead).await.unwrap());
     fixed.settle().await.unwrap();
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 3);
+    assert_eq!(listed(&fixed).await.len(), 3);
     place(&fixed, 15).await;
     fixed.settle().await.unwrap();
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 4);
+    assert_eq!(listed(&fixed).await.len(), 4);
 }
 
 pub async fn a_dead_letter_another_version_left_is_not_retried<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
     let dead = e.dead_letters("orders").await.unwrap()[0].event;
 
-    let v2 = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "b",
-    );
+    let v2 = w.engine_with(w.shop(OrderList::at_version(2)), "b");
     assert!(v2.dead_letters("orders").await.unwrap().is_empty());
     assert_eq!(
         refused(v2.retry_dead_letter("orders", dead).await),
@@ -2511,28 +2424,16 @@ pub async fn a_dead_letter_another_version_left_is_not_retried<B: Backend>(b: &B
         1,
         "nothing written to the old version"
     );
-    assert_eq!(
-        e.row("orders", "orders", &bad.to_string()).await.unwrap(),
-        None
-    );
+    assert_eq!(listing(&e, bad).await, None);
     v2.settle().await.unwrap();
     assert!(
-        v2.row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_some(),
+        listing(&v2, bad).await.is_some(),
         "the rebuild projects it with the code running now"
     );
 }
 
 pub async fn a_dead_letter_retry_that_loses_a_race_tries_again<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
@@ -2552,24 +2453,12 @@ pub async fn a_dead_letter_retry_that_loses_a_race_tries_again<B: Backend>(b: &B
         "the batch read before b caught up is stale: retried, not given up"
     );
     assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 2);
-    assert!(
-        fixed
-            .row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert_eq!(listed(&fixed).await.len(), 2);
+    assert!(listing(&fixed, bad).await.is_some());
 }
 
 pub async fn a_dead_letter_whose_event_is_lost_is_a_fault<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
