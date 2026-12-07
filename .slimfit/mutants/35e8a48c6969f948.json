@@ -1,0 +1,34 @@
+{
+  "tree": "cb7857e23309356a4a76fdc060f57c9c76e717c6+d1fba762150c532c",
+  "picker": "codex:01a25215-cfb8-7523-9e83-c50178b67377:default",
+  "author": "claude-code:f097f65c-9c50-5c6e-bf28-5781cdcdcf7e:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/conformance/src/scenarios.rs:86:5: replace completed -> bool with true",
+        "why": "Every changed caller expects completion, so the shared helper can silently stop checking the process outcome.",
+        "outcome": "survived",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/conformance/src/scenarios.rs:233:5: replace an_answer_that_keeps_nothing_lets_a_resend_decide_again with ()",
+        "why": "This removes the check that placing an order under the original ID lets a previously unrecorded refusal be decided again and then replayed by another engine.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/conformance/src/scenarios.rs:1386:5: replace a_wait_for_an_event_recorded_while_it_is_requested_ends with ()",
+        "why": "This removes the check for the specific race where another engine closes the order while the wait request is being recorded.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/conformance/src/scenarios.rs:1839:5: replace a_read_never_serves_rows_another_version_built with ()",
+        "why": "This removes the check that both the shared list and single-row helpers hide stale rows while the older engine can still read them.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 125
+}

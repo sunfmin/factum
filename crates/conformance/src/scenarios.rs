@@ -1,11 +1,15 @@
 //! One function per guarantee. Each opens a world on the backend and uses
 //! the engine as a program would.
+//!
+//! The helpers below are the shop in a scenario's words: they alone know how
+//! its everyday commands, processes and order list are spelled to the engine.
+//! A scenario spells a call out only where that call is what it checks.
 
 use std::sync::atomic::Ordering;
 
 use factum::{
-    Engine, Error, Event, Finished, Op, Options, Outcome, Query, Store, StreamId, Submission, Uuid,
-    Value, Version, codes,
+    Clock, Engine, Error, Event, Finished, Op, Options, Outcome, Query, Store, StreamId,
+    Submission, Uuid, Value, Version, codes,
 };
 use factum_core::{
     Position, Recurring, Work, WorkChange, WorkKind, recurring_key, recurring_stream, schedule_key,
@@ -28,10 +32,21 @@ fn kinds(events: &[Event]) -> Vec<&str> {
 
 async fn place<S: Store>(e: &Engine<S>, total: i64) -> Uuid {
     let o = id();
+    place_as(e, o, total).await;
+    o
+}
+
+/// Places the order under the id `o`, for a scenario that knew it before.
+async fn place_as<S: Store>(e: &Engine<S>, o: Uuid, total: i64) {
     e.submit(sub("order.place", json!({ "order": o, "total": total })))
         .await
         .unwrap();
-    o
+}
+
+/// Closes order `o`; answers its `OrderClosed`.
+async fn close<S: Store>(e: &Engine<S>, o: Uuid) -> Event {
+    let closed = e.submit(sub("order.close", json!({ "order": o }))).await;
+    closed.unwrap().events.remove(0)
 }
 
 async fn pay<S: Store>(e: &Engine<S>, o: Uuid) {
@@ -53,8 +68,31 @@ async fn count<S: Store>(e: &Engine<S>, o: Uuid, kind: &str) -> usize {
         .count()
 }
 
+/// The order list's rows, as `e` reads them.
+async fn listed<S: Store>(e: &Engine<S>) -> Vec<(String, Value)> {
+    e.rows("orders", "orders").await.unwrap()
+}
+
+/// Order `o`'s row of the order list, as `e` reads it.
+async fn listing<S: Store>(e: &Engine<S>, o: Uuid) -> Option<Value> {
+    e.row("orders", "orders", &o.to_string()).await.unwrap()
+}
+
 async fn finished<S: Store>(e: &Engine<S>, p: Uuid) -> Option<Finished> {
     e.process(p).await.unwrap().finished
+}
+
+async fn completed<S: Store>(e: &Engine<S>, p: Uuid) -> bool {
+    matches!(finished(e, p).await, Some(Finished::Completed(_)))
+}
+
+/// A new process of `name`, one whose input is only its order, for `o`.
+async fn start<S: Store>(e: &Engine<S>, name: &str, o: Uuid) -> Uuid {
+    let p = id();
+    e.start(name, p, json!({ "order": o }), ann())
+        .await
+        .unwrap();
+    p
 }
 
 async fn checkout<S: Store>(e: &Engine<S>, total: i64) -> (Uuid, Uuid) {
@@ -104,7 +142,7 @@ pub async fn commands_record_and_fold<B: Backend>(b: &B) {
     let meta = &history[0].meta;
     assert_eq!(
         (&meta.by, meta.now, meta.key, meta.command.as_str()),
-        (&ann(), w.clock.now_(), Some(s.key), "order.place")
+        (&ann(), w.clock.now(), Some(s.key), "order.place")
     );
     assert!(history[0].position < history[1].position);
     let past_end = e.store().read_stream(&order(o), Version(5)).await;
@@ -161,7 +199,7 @@ pub async fn a_key_replays_its_first_answer_and_refuses_reuse<B: Backend>(b: &B)
     let o = id();
     let s = sub("order.place", json!({ "order": o, "total": 500 }));
     let first = e.submit(s.clone()).await.unwrap();
-    let again = e.engine_again(&w).submit(s.clone()).await.unwrap();
+    let again = w.engine("again").submit(s.clone()).await.unwrap();
     assert!(again.replayed);
     assert_eq!(again.events, first.events);
     let mut other = s.clone();
@@ -209,13 +247,11 @@ pub async fn an_answer_that_keeps_nothing_lets_a_resend_decide_again<B: Backend>
             w.store.answer(early.key).await.unwrap().is_none(),
             "{command}"
         );
-        e.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-            .await
-            .unwrap();
+        place_as(&e, o, 1).await;
         let applied = e.submit(early.clone()).await.unwrap();
         assert!(!applied.replayed, "{command}: the key decided again");
         assert_eq!(kinds(&applied.events), ["OrderPaid"], "{command}");
-        let again = e.engine_again(&w).submit(early).await.unwrap();
+        let again = w.engine("again").submit(early).await.unwrap();
         assert!(again.replayed, "{command}");
         assert_eq!(again.events, applied.events, "{command}");
         assert_eq!(count(&e, o, "OrderPaid").await, 1, "{command}");
@@ -255,10 +291,7 @@ pub async fn a_refusal_that_loses_its_key_answers_what_the_key_holds<B: Backend>
     flaky.race_on(
         |u| appends(u, "RecurringRan") && !appends(u, "OrderPaid"),
         Box::pin(async move {
-            other
-                .submit(sub("order.place", json!({ "order": o, "total": 100 })))
-                .await
-                .unwrap();
+            place_as(&other, o, 100).await;
             let mut rival = sub("order.pay", json!({ "charge": "cash", "order": o }));
             rival.key = key;
             other.submit(rival).await.unwrap();
@@ -280,9 +313,7 @@ pub async fn a_recurring_run_another_runner_recorded_first_runs_once<B: Backend>
         let (a, flaky) = w.flaky_with(pays(&w, o), "a");
         let other = w.engine_with(pays(&w, o), "b");
         if placed {
-            a.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-                .await
-                .unwrap();
+            place_as(&a, o, 1).await;
         }
         // Before the run commits, another runner runs the period and records it.
         let key = recurring_key("shop.pay", crate::START.0 / 1000);
@@ -352,10 +383,7 @@ pub async fn code_that_hands_values_that_do_not_serialize_is_told_why<B: Backend
     }
     assert!(e.history(&order(o)).await.unwrap().is_empty());
     for name in ["step_unwritably", "complete_unwritably"] {
-        let p = id();
-        e.start(name, p, json!({ "order": o }), ann())
-            .await
-            .unwrap();
+        let p = start(&e, name, o).await;
         e.settle().await.unwrap();
         match finished(&e, p).await {
             Some(Finished::Stuck(why)) => assert!(why.contains("unwritable params"), "{why}"),
@@ -684,9 +712,7 @@ pub async fn a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_peri
         });
         let (a, flaky) = w.flaky_with(model, "a");
         if placed {
-            a.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-                .await
-                .unwrap();
+            place_as(&a, o, 1).await;
         }
         let key = recurring_key("shop.settle", crate::START.0 / 1000);
         flaky.crash_on(move |u| u.appends.iter().any(|a| a.stream == recurring_stream(key)));
@@ -700,9 +726,7 @@ pub async fn a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_peri
         a.settle().await.unwrap();
         // Placed now, the order is not paid again this period.
         if !placed {
-            a.submit(sub("order.place", json!({ "order": o, "total": 1 })))
-                .await
-                .unwrap();
+            place_as(&a, o, 1).await;
         }
         for _ in 0..3 {
             w.advance(10_000);
@@ -738,10 +762,7 @@ pub async fn a_call_whose_answer_was_lost_is_made_again_and_done_once<B: Backend
     );
     w.advance(30_000);
     bb.settle().await.unwrap();
-    assert!(matches!(
-        finished(&bb, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&bb, p).await);
     assert_eq!((w.payments.calls(), w.payments.charges()), (2, 1));
     assert_eq!(status(&bb, o).await, "paid");
 }
@@ -749,10 +770,7 @@ pub async fn a_call_whose_answer_was_lost_is_made_again_and_done_once<B: Backend
 pub async fn an_at_most_once_call_whose_answer_was_lost_ends_unknown<B: Backend>(b: &B) {
     let w = World::new(b);
     let (a, flaky) = w.flaky("a");
-    let p = id();
-    a.start("receipt", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&a, "receipt", id()).await;
     flaky.crash_on(|u| records_step(u, "print"));
     assert!(a.settle().await.is_err());
     w.advance(30_000);
@@ -824,10 +842,7 @@ pub async fn a_call_that_fails_for_now_is_tried_again_then_given_up<B: Backend>(
     w.advance(2_000);
     e.settle().await.unwrap();
     assert_eq!(w.payments.calls(), 3);
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
 
     w.payments.busy.store(3, Ordering::SeqCst);
     let (o, p) = checkout(&e, 500).await;
@@ -880,10 +895,7 @@ pub async fn a_retry_whose_lease_ran_out_meanwhile_changes_nothing<B: Backend>(b
     w.advance(2_000);
     a.settle().await.unwrap();
     assert_eq!(w.payments.calls(), 3);
-    assert!(matches!(
-        finished(&a, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&a, p).await);
 }
 
 pub async fn a_call_whose_lease_was_taken_over_is_not_made<B: Backend>(b: &B) {
@@ -908,10 +920,7 @@ pub async fn a_call_whose_lease_was_taken_over_is_not_made<B: Backend>(b: &B) {
         "a does not make its second call, under a lease b took over"
     );
     for (o, p) in [(o1, p1), (o2, p2)] {
-        assert!(matches!(
-            finished(&a, p).await,
-            Some(Finished::Completed(_))
-        ));
+        assert!(completed(&a, p).await);
         assert_eq!(count(&a, o, "OrderPaid").await, 1);
     }
 }
@@ -929,10 +938,7 @@ pub async fn two_runners_take_each_step_once<B: Backend>(b: &B) {
         y.unwrap();
     }
     for (o, p) in runs {
-        assert!(matches!(
-            finished(&a, p).await,
-            Some(Finished::Completed(_))
-        ));
+        assert!(completed(&a, p).await);
         assert_eq!(count(&a, o, "OrderPaid").await, 1);
     }
     assert_eq!((w.payments.calls(), w.payments.charges()), (5, 5));
@@ -952,10 +958,7 @@ pub async fn a_runner_that_dies_loses_its_process_to_another<B: Backend>(b: &B) 
     );
     w.advance(Options::default().advance_lease_ms);
     bb.settle().await.unwrap();
-    assert!(matches!(
-        finished(&bb, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&bb, p).await);
 }
 
 pub async fn starting_a_process_again<B: Backend>(b: &B) {
@@ -1125,10 +1128,7 @@ pub async fn a_result_whose_lease_ran_out_meanwhile_is_refused<B: Backend>(b: &B
 pub async fn a_wake_while_a_runner_holds_the_process_is_not_lost<B: Backend>(b: &B) {
     let w = World::new(b);
     let (a, flaky) = w.flaky("a");
-    let p = id();
-    a.start("label", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&a, "label", id()).await;
     a.tick().await.unwrap();
     assert_eq!(
         a.process(p).await.unwrap().pending.map(|(k, _)| k),
@@ -1209,10 +1209,7 @@ pub async fn a_task_whose_lease_ran_out_is_taken_over<B: Backend>(b: &B) {
 pub async fn an_at_most_once_task_whose_lease_ran_out_ends_unknown<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");
-    let p = id();
-    e.start("print", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "print", id()).await;
     e.settle().await.unwrap();
     e.claim_task("print", "w1", 5_000).await.unwrap().unwrap();
     w.advance(5_000);
@@ -1358,23 +1355,17 @@ pub async fn a_wait_ends_when_its_event_arrives<B: Backend>(b: &B) {
     let e = w.engine("a");
     let o = place(&e, 5).await;
     pay(&e, o).await;
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     assert_eq!(
         e.process(p).await.unwrap().pending.map(|(k, _)| k),
         Some("closed".into())
     );
-    let closed = e
-        .submit(sub("order.close", json!({ "order": o })))
-        .await
-        .unwrap();
+    let closed = close(&e, o).await;
     e.settle().await.unwrap();
     assert_eq!(
         finished(&e, p).await,
-        Some(Finished::Completed(json!(closed.events[0].id)))
+        Some(Finished::Completed(json!(closed.id)))
     );
 }
 
@@ -1383,18 +1374,10 @@ pub async fn a_wait_for_an_event_already_recorded_ends_at_once<B: Backend>(b: &B
     let e = w.engine("a");
     let o = place(&e, 5).await;
     pay(&e, o).await;
-    e.submit(sub("order.close", json!({ "order": o })))
-        .await
-        .unwrap();
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    close(&e, o).await;
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
 }
 
 /// The event lands, and is dispatched, after the runner looked for it and
@@ -1408,32 +1391,20 @@ pub async fn a_wait_for_an_event_recorded_while_it_is_requested_ends<B: Backend>
     flaky.race_on(
         |u| appends(u, "StepRequested"),
         Box::pin(async move {
-            other
-                .submit(sub("order.close", json!({ "order": o })))
-                .await
-                .unwrap();
+            close(&other, o).await;
             other.settle().await.unwrap();
         }),
     );
-    let p = id();
-    a.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&a, "pickup", o).await;
     a.settle().await.unwrap();
-    assert!(matches!(
-        finished(&a, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&a, p).await);
 }
 
 pub async fn a_wait_times_out<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");
     let o = place(&e, 5).await;
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     w.advance(PICKUP_MS - 1);
     e.settle().await.unwrap();
@@ -1493,10 +1464,7 @@ async fn wait_stored_as<B: Backend>(
     let e = w.engine("a");
     let o = place(&e, 5).await;
     pay(&e, o).await;
-    let p = id();
-    e.start("pickup", p, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let p = start(&e, "pickup", o).await;
     e.settle().await.unwrap();
     let mut row = w
         .store
@@ -1505,10 +1473,8 @@ async fn wait_stored_as<B: Backend>(
         .unwrap()
         .expect("the wait is pending");
     change(&mut row);
-    rewrite(&*w.store, Work { lease: None, ..row }).await;
-    e.submit(sub("order.close", json!({ "order": o })))
-        .await
-        .unwrap();
+    rewrite(&*w.store, row).await;
+    close(&e, o).await;
     (e, p, o)
 }
 
@@ -1520,19 +1486,13 @@ pub async fn work_rows_in_the_stored_shape_still_run<B: Backend>(b: &B) {
     )
     .await;
     e.settle().await.unwrap();
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
     assert_eq!(w.payments.charges(), 1);
 
     let w = World::new(b);
     let (e, p, _) = wait_stored_as(&w, |row| row.payload = json!({ "event": "OrderClosed" })).await;
     e.settle().await.unwrap();
-    assert!(matches!(
-        finished(&e, p).await,
-        Some(Finished::Completed(_))
-    ));
+    assert!(completed(&e, p).await);
 }
 
 fn fault<T: std::fmt::Debug>(result: Result<T, factum::Error>) {
@@ -1589,14 +1549,9 @@ pub async fn an_event_that_cannot_be_dispatched_stops_nothing_else<B: Backend>(b
     );
     let newer = place(&new, 1).await;
     let o = id();
-    old.submit(sub("order.place", json!({ "order": o, "total": 2 })))
-        .await
-        .unwrap();
+    place_as(&old, o, 2).await;
     pay(&new, o).await;
-    let label = id();
-    old.start("label", label, json!({ "order": o }), ann())
-        .await
-        .unwrap();
+    let label = start(&old, "label", o).await;
 
     let tick = old.tick().await.unwrap();
     let bad = new.history(&order(newer)).await.unwrap()[0].id;
@@ -1638,16 +1593,9 @@ pub async fn a_process_that_faults_stops_no_other<B: Backend>(b: &B) {
         }),
         "buggy",
     );
-    let (label, print) = (id(), id());
-    buggy
-        .start("label", label, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let label = start(&buggy, "label", id()).await;
     w.advance(1);
-    buggy
-        .start("print", print, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let print = start(&buggy, "print", id()).await;
 
     let tick = buggy.tick().await.unwrap();
     assert_eq!(
@@ -1676,11 +1624,7 @@ pub async fn a_process_that_faults_stops_no_other<B: Backend>(b: &B) {
 pub async fn a_process_its_model_no_longer_declares_ends_stuck<B: Backend>(b: &B) {
     let w = World::new(b);
     // A deploy that drops the label process while one is still running.
-    let p = id();
-    w.engine("old")
-        .start("label", p, json!({ "order": id() }), ann())
-        .await
-        .unwrap();
+    let p = start(&w.engine("old"), "label", id()).await;
     let new = w.engine_with(with_tasks(|m| m), "new");
     new.settle().await.unwrap();
     assert_eq!(
@@ -1774,29 +1718,17 @@ pub async fn projection_rows_follow_the_log_and_rebuild_the_same<B: Backend>(b: 
     let (o1, o2) = (place(&e, 500).await, place(&e, 700).await);
     pay(&e, o1).await;
     e.settle().await.unwrap();
-    let rows = e.rows("orders", "orders").await.unwrap();
+    let rows = listed(&e).await;
     assert_eq!(rows.len(), 2);
     assert_eq!(
-        e.row("orders", "orders", &o1.to_string()).await.unwrap(),
+        listing(&e, o1).await,
         Some(json!({ "status": "paid", "total": 500, "currency": "JPY" }))
     );
-    assert_eq!(
-        e.row("orders", "orders", &o2.to_string())
-            .await
-            .unwrap()
-            .unwrap()["status"],
-        "placed"
-    );
+    assert_eq!(listing(&e, o2).await.unwrap()["status"], "placed");
 
-    let rebuilt = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "b",
-    );
+    let rebuilt = w.engine_with(w.shop(OrderList::at_version(2)), "b");
     rebuilt.settle().await.unwrap();
-    let mut again = rebuilt.rows("orders", "orders").await.unwrap();
+    let mut again = listed(&rebuilt).await;
     let mut before = rows;
     again.sort_by(|x, y| x.0.cmp(&y.0));
     before.sort_by(|x, y| x.0.cmp(&y.0));
@@ -1851,44 +1783,27 @@ pub async fn one_tick_catches_a_projection_up_batch_by_batch<B: Backend>(b: &B) 
     }
     e.tick().await.unwrap();
     assert_eq!(
-        e.rows("orders", "orders").await.unwrap().len(),
+        listed(&e).await.len(),
         3,
         "a catch-up reads on past its first batch"
     );
 }
 
 pub async fn a_projection_skips_an_event_it_fails_on<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     let good = place(&e, 14).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
-    assert!(
-        e.row("orders", "orders", &good.to_string())
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert_eq!(listed(&e).await.len(), 1);
+    assert!(listing(&e, good).await.is_some());
     let dead = e.dead_letters("orders").await.unwrap();
     assert_eq!(dead.len(), 1);
     assert_eq!(dead[0].event, e.history(&order(bad)).await.unwrap()[0].id);
 }
 
 pub async fn two_projectors_apply_each_event_once<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let (a, flaky) = w.flaky("a");
     place(&a, 13).await;
     place(&a, 14).await;
@@ -1900,7 +1815,7 @@ pub async fn two_projectors_apply_each_event_once<B: Backend>(b: &B) {
         }),
     );
     a.settle().await.unwrap();
-    assert_eq!(a.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&a).await.len(), 1);
     assert_eq!(
         a.dead_letters("orders").await.unwrap().len(),
         1,
@@ -1920,7 +1835,7 @@ pub async fn a_projection_that_stops_holds_until_rebuilt<B: Backend>(b: &B) {
     place(&e, 13).await;
     place(&e, 14).await;
     e.settle().await.unwrap();
-    let rows = e.rows("orders", "orders").await.unwrap();
+    let rows = listed(&e).await;
     assert_eq!(
         rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>(),
         [first.to_string()],
@@ -1928,47 +1843,31 @@ pub async fn a_projection_that_stops_holds_until_rebuilt<B: Backend>(b: &B) {
     );
     assert_eq!(e.dead_letters("orders").await.unwrap().len(), 1);
 
-    let fixed = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "b",
-    );
+    let fixed = w.engine_with(w.shop(OrderList::at_version(2)), "b");
     fixed.settle().await.unwrap();
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 3);
+    assert_eq!(listed(&fixed).await.len(), 3);
     assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
 }
 
 pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let o = place(&e, 500).await;
     place(&e, 13).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&e).await.len(), 1);
     let dead = e.dead_letters("orders").await.unwrap()[0].event;
 
     // A deploy: the new version runs beside the old one on the same store.
     let v2 = w.engine_with(
         w.shop(OrderList {
             version: 2,
-            fails_on: Some(13),
-            ..OrderList::default()
+            ..OrderList::failing_on(13)
         }),
         "b",
     );
-    assert!(v2.rows("orders", "orders").await.unwrap().is_empty());
-    assert_eq!(
-        v2.row("orders", "orders", &o.to_string()).await.unwrap(),
-        None
-    );
+    assert!(listed(&v2).await.is_empty());
+    assert_eq!(listing(&v2, o).await, None);
     assert!(
         v2.query("orders", &Query::table("orders"))
             .await
@@ -1976,7 +1875,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
             .is_empty()
     );
     assert_eq!(
-        e.rows("orders", "orders").await.unwrap().len(),
+        listed(&e).await.len(),
         1,
         "a read writes nothing: the old version's rows stand until a rebuild"
     );
@@ -2007,7 +1906,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
         refused(e.retry_dead_letter("orders", dead).await),
         codes::NEWER_VERSION
     );
-    assert_eq!(v2.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&v2).await.len(), 1);
     assert_eq!(v2.dead_letters("orders").await.unwrap().len(), 1);
     assert_eq!(
         v2.tick().await.unwrap().done,
@@ -2018,13 +1917,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
 
 pub async fn a_rolled_back_version_rebuilds_a_projection_on_purpose<B: Backend>(b: &B) {
     let w = World::new(b);
-    let new = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "new",
-    );
+    let new = w.engine_with(w.shop(OrderList::at_version(2)), "new");
     place(&new, 500).await;
     place(&new, 700).await;
     new.settle().await.unwrap();
@@ -2034,13 +1927,13 @@ pub async fn a_rolled_back_version_rebuilds_a_projection_on_purpose<B: Backend>(
     assert_eq!(refused(old.rebuild("nothing").await), codes::UNKNOWN);
     old.rebuild("orders").await.unwrap();
     assert!(
-        old.rows("orders", "orders").await.unwrap().is_empty(),
+        listed(&old).await.is_empty(),
         "rebuilt from the start, not yet caught up"
     );
     old.settle().await.unwrap();
-    assert_eq!(old.rows("orders", "orders").await.unwrap().len(), 2);
+    assert_eq!(listed(&old).await.len(), 2);
     assert!(
-        new.rows("orders", "orders").await.unwrap().is_empty(),
+        listed(&new).await.is_empty(),
         "to the new version, the old one's rows are not yet built"
     );
 }
@@ -2074,13 +1967,7 @@ pub async fn old_events_are_read_in_their_current_shape<B: Backend>(b: &B) {
         (2, json!("JPY"))
     );
     e.settle().await.unwrap();
-    assert_eq!(
-        e.row("orders", "orders", &o.to_string())
-            .await
-            .unwrap()
-            .unwrap()["currency"],
-        "JPY"
-    );
+    assert_eq!(listing(&e, o).await.unwrap()["currency"], "JPY");
 }
 
 /// Every kind of write the engine makes leaves the events already in the log
@@ -2192,28 +2079,6 @@ pub async fn snapshots_change_no_answer<B: Backend>(b: &B) {
     assert_eq!(e.state(&stream).await.unwrap()["total"], total + 1);
 }
 
-// ---- small conveniences ----
-
-trait Now {
-    fn now_(&self) -> factum::Instant;
-}
-
-impl Now for factum::ManualClock {
-    fn now_(&self) -> factum::Instant {
-        factum::Clock::now(self)
-    }
-}
-
-trait Again<B: Backend> {
-    fn engine_again(&self, w: &World<'_, B>) -> Engine<B::S>;
-}
-
-impl<B: Backend, S: Store> Again<B> for Engine<S> {
-    fn engine_again(&self, w: &World<'_, B>) -> Engine<B::S> {
-        w.engine("again")
-    }
-}
-
 // ---- queries ----
 
 pub async fn queries_filter_and_order_by_declared_columns<B: Backend>(b: &B) {
@@ -2271,22 +2136,11 @@ pub async fn queries_filter_and_order_by_declared_columns<B: Backend>(b: &B) {
 }
 
 pub async fn a_change_to_a_projections_tables_rebuilds_it<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
-    assert!(
-        e.row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(listing(&e, bad).await.is_none());
 
     let wider = w.engine_with(
         w.shop(OrderList {
@@ -2297,11 +2151,7 @@ pub async fn a_change_to_a_projections_tables_rebuilds_it<B: Backend>(b: &B) {
     );
     wider.settle().await.unwrap();
     assert!(
-        wider
-            .row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_some(),
+        listing(&wider, bad).await.is_some(),
         "same version, other tables: rebuilt"
     );
     assert!(wider.dead_letters("orders").await.unwrap().is_empty());
@@ -2319,13 +2169,13 @@ pub async fn a_projections_tables_keep_their_rows_apart<B: Backend>(b: &B) {
     let (o1, o2) = (place(&e, 500).await, place(&e, 700).await);
     pay(&e, o1).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 2);
+    assert_eq!(listed(&e).await.len(), 2);
     assert_eq!(
         e.rows("orders", "paid").await.unwrap(),
         vec![(o1.to_string(), json!({}))]
     );
     assert_eq!(
-        e.row("orders", "orders", &o1.to_string()).await.unwrap(),
+        listing(&e, o1).await,
         Some(json!({ "status": "paid", "total": 500, "currency": "JPY" })),
         "the same key in another table is another row"
     );
@@ -2356,7 +2206,7 @@ pub async fn a_projection_that_writes_an_undeclared_table_fails_the_event<B: Bac
         "{}",
         dead[0].error
     );
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&e).await.len(), 1);
     assert_eq!(refused(e.rows("orders", "strays").await), "invalid_query");
 }
 
@@ -2512,13 +2362,7 @@ pub async fn every_store_says_what_it_refused<B: Backend>(b: &B) {
 // ---- dead letters retried ----
 
 pub async fn a_dead_letter_retried_with_fixed_code_is_projected<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     place(&e, 14).await;
@@ -2533,21 +2377,14 @@ pub async fn a_dead_letter_retried_with_fixed_code_is_projected<B: Backend>(b: &
     let fixed = w.engine_with(w.shop(OrderList::default()), "fixed");
     assert!(fixed.retry_dead_letter("orders", dead).await.unwrap());
     assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
-    assert_eq!(
-        fixed
-            .row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .unwrap()["total"],
-        13
-    );
+    assert_eq!(listing(&fixed, bad).await.unwrap()["total"], 13);
     assert_eq!(
         refused(fixed.retry_dead_letter("orders", dead).await),
         "unknown"
     );
     fixed.settle().await.unwrap();
     assert_eq!(
-        fixed.rows("orders", "orders").await.unwrap().len(),
+        listed(&fixed).await.len(),
         2,
         "not rebuilt: same version, same tables"
     );
@@ -2565,38 +2402,26 @@ pub async fn a_stopped_projection_goes_on_once_its_dead_letter_is_retried<B: Bac
     place(&e, 13).await;
     place(&e, 14).await;
     e.settle().await.unwrap();
-    assert_eq!(e.rows("orders", "orders").await.unwrap().len(), 1);
+    assert_eq!(listed(&e).await.len(), 1);
 
     let fixed = w.engine_with(w.shop(stops(None)), "fixed");
     let dead = fixed.dead_letters("orders").await.unwrap()[0].event;
     assert!(fixed.retry_dead_letter("orders", dead).await.unwrap());
     fixed.settle().await.unwrap();
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 3);
+    assert_eq!(listed(&fixed).await.len(), 3);
     place(&fixed, 15).await;
     fixed.settle().await.unwrap();
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 4);
+    assert_eq!(listed(&fixed).await.len(), 4);
 }
 
 pub async fn a_dead_letter_another_version_left_is_not_retried<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
     let dead = e.dead_letters("orders").await.unwrap()[0].event;
 
-    let v2 = w.engine_with(
-        w.shop(OrderList {
-            version: 2,
-            ..OrderList::default()
-        }),
-        "b",
-    );
+    let v2 = w.engine_with(w.shop(OrderList::at_version(2)), "b");
     assert!(v2.dead_letters("orders").await.unwrap().is_empty());
     assert_eq!(
         refused(v2.retry_dead_letter("orders", dead).await),
@@ -2607,28 +2432,16 @@ pub async fn a_dead_letter_another_version_left_is_not_retried<B: Backend>(b: &B
         1,
         "nothing written to the old version"
     );
-    assert_eq!(
-        e.row("orders", "orders", &bad.to_string()).await.unwrap(),
-        None
-    );
+    assert_eq!(listing(&e, bad).await, None);
     v2.settle().await.unwrap();
     assert!(
-        v2.row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_some(),
+        listing(&v2, bad).await.is_some(),
         "the rebuild projects it with the code running now"
     );
 }
 
 pub async fn a_dead_letter_retry_that_loses_a_race_tries_again<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
@@ -2648,24 +2461,12 @@ pub async fn a_dead_letter_retry_that_loses_a_race_tries_again<B: Backend>(b: &B
         "the batch read before b caught up is stale: retried, not given up"
     );
     assert!(fixed.dead_letters("orders").await.unwrap().is_empty());
-    assert_eq!(fixed.rows("orders", "orders").await.unwrap().len(), 2);
-    assert!(
-        fixed
-            .row("orders", "orders", &bad.to_string())
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert_eq!(listed(&fixed).await.len(), 2);
+    assert!(listing(&fixed, bad).await.is_some());
 }
 
 pub async fn a_dead_letter_whose_event_is_lost_is_a_fault<B: Backend>(b: &B) {
-    let w = World::with_orders(
-        b,
-        OrderList {
-            fails_on: Some(13),
-            ..OrderList::default()
-        },
-    );
+    let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let bad = place(&e, 13).await;
     e.settle().await.unwrap();
@@ -2745,10 +2546,7 @@ pub async fn runners_in_parallel_do_each_thing_once<B: Backend>(b: &B) {
     }
     first.settle().await.unwrap();
     for (o, p) in runs {
-        assert!(
-            matches!(finished(&first, p).await, Some(Finished::Completed(_))),
-            "{p}"
-        );
+        assert!(completed(&first, p).await, "{p}");
         assert_eq!(count(&first, o, "OrderPaid").await, 1);
     }
     assert_eq!((w.payments.calls(), w.payments.charges()), (20, 20));

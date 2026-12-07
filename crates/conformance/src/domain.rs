@@ -808,6 +808,24 @@ impl Default for OrderList {
     }
 }
 
+impl OrderList {
+    /// The order list, failing on orders of this total.
+    pub fn failing_on(total: i64) -> Self {
+        OrderList {
+            fails_on: Some(total),
+            ..OrderList::default()
+        }
+    }
+
+    /// The order list as a deploy of another version declares it.
+    pub fn at_version(version: u32) -> Self {
+        OrderList {
+            version,
+            ..OrderList::default()
+        }
+    }
+}
+
 impl Projection for OrderList {
     fn name(&self) -> &str {
         "orders"
