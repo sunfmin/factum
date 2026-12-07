@@ -1799,26 +1799,25 @@ pub async fn a_fill_sets_only_the_fields_a_row_lacks<B: Backend>(b: &B) {
     let e = w.engine("a");
     let (o1, o2) = (place(&e, 500).await, place(&e, 700).await);
     pay(&e, o1).await;
-    e.settle().await.unwrap();
-    assert_eq!(
-        e.row("orders", "firsts", &o2.to_string()).await.unwrap(),
-        Some(json!({ "first": "placed", "total": 700 })),
-        "a fill creates an absent row"
-    );
-    assert_eq!(
-        e.row("orders", "firsts", &o1.to_string()).await.unwrap(),
-        Some(json!({ "first": "placed", "total": 500, "note": null, "paid": true })),
-        "a fill keeps every field present, null too, and adds the ones lacking"
-    );
-
-    let rows = e.rows("orders", "firsts").await.unwrap();
+    // o2: a fill creates an absent row. o1: a fill keeps every field
+    // present, null too, and adds the ones lacking.
+    let mut expected = vec![
+        (
+            o1.to_string(),
+            json!({ "first": "placed", "total": 500, "note": null, "paid": true }),
+        ),
+        (o2.to_string(), json!({ "first": "placed", "total": 700 })),
+    ];
+    expected.sort_by(|x, y| x.0.cmp(&y.0));
     let rebuilt = w.engine_with(w.shop(firsts(2)), "b");
-    rebuilt.settle().await.unwrap();
-    let mut again = rebuilt.rows("orders", "firsts").await.unwrap();
-    let mut before = rows;
-    again.sort_by(|x, y| x.0.cmp(&y.0));
-    before.sort_by(|x, y| x.0.cmp(&y.0));
-    assert_eq!(again, before, "replayed, the fills give the same rows");
+    let unbuilt = rebuilt.rows("orders", "firsts").await.unwrap();
+    assert!(unbuilt.is_empty(), "a new version replays the log");
+    for (engine, what) in [(&e, "built"), (&rebuilt, "rebuilt")] {
+        engine.settle().await.unwrap();
+        let mut rows = engine.rows("orders", "firsts").await.unwrap();
+        rows.sort_by(|x, y| x.0.cmp(&y.0));
+        assert_eq!(rows, expected, "{what}");
+    }
 }
 
 pub async fn one_tick_catches_a_projection_up_batch_by_batch<B: Backend>(b: &B) {
