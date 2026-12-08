@@ -652,7 +652,9 @@ impl<S: Store> Engine<S> {
     /// rest goes on: an event that cannot be dispatched becomes a dead
     /// letter of [`DISPATCH`]; any other item keeps its row, tried again
     /// once its lease runs out. Answers how many things it did and the
-    /// faults it set aside; only a store error ends it.
+    /// faults it set aside. An error is a store's, which ends the tick, or
+    /// the refusal `newer_version`, answered once the rest ran: a newer
+    /// version of the program built a projection ([`Engine::rebuild`]).
     pub async fn tick(&self) -> Result<Tick, Error> {
         let now = self.clock.now();
         let mut faults = Vec::new();
@@ -667,7 +669,8 @@ impl<S: Store> Engine<S> {
 
     /// Ticks until a tick does nothing (at most `SETTLE_TICKS` times),
     /// without moving the clock. A fault: every tick ran, but some item was
-    /// set aside.
+    /// set aside. Any error of a [`Engine::tick`] ends it, `newer_version`
+    /// among them.
     pub async fn settle(&self) -> Result<(), Error> {
         let mut faults: Vec<Fault> = Vec::new();
         for _ in 0..SETTLE_TICKS {

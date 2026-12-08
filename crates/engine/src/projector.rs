@@ -354,6 +354,9 @@ impl<S: Store> Engine<S> {
         Ok(self.store.query(projection, query).await?)
     }
 
+    /// Every row of a projection's table, with its key. No rows if the
+    /// projection is not yet built by the code running now; refused
+    /// `newer_version` if a newer version built it, as every read is.
     pub async fn rows(&self, projection: &str, table: &str) -> Result<Vec<(String, Value)>, Error> {
         if !self.readable(projection, table).await?.1 {
             return Ok(Vec::new());
@@ -361,6 +364,7 @@ impl<S: Store> Engine<S> {
         Ok(self.store.rows(projection, table).await?)
     }
 
+    /// The row under `key`, if there is one; else as [`Engine::rows`].
     pub async fn row(
         &self,
         projection: &str,
