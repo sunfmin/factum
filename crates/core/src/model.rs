@@ -298,13 +298,15 @@ impl Recurring {
 pub enum OnFailure {
     /// Record it as a dead letter and go on.
     Skip,
-    /// Record it and hold there until a new version rebuilds.
+    /// Record it and hold there until its dead letter is retried or the
+    /// projection rebuilt.
     Stop,
 }
 
 /// A change to one row of a projection's table.
 #[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub enum RowOp {
+    /// Sets the whole row: fields it had and `row` lacks are gone.
     Put {
         table: String,
         key: String,
@@ -331,11 +333,12 @@ pub enum RowOp {
 }
 
 /// Keeps read-model rows from the log. Pure: an event in, row changes out
-/// (`RowOp`: Put, Merge, Fill, Delete); it reads no row.
+/// ([`RowOp`]); it reads no row.
 pub trait Projection: Send + Sync + 'static {
     fn name(&self) -> &str;
     /// A new version drops the rows and rebuilds them from the whole log;
-    /// so does a change to its tables.
+    /// so does a change to its tables. Only raise it: a program at a lower
+    /// version than built the rows is refused `newer_version`.
     fn version(&self) -> u32;
     /// The tables it writes. A row op on any other table fails the event.
     fn tables(&self) -> Vec<crate::query::Table>;
