@@ -377,7 +377,6 @@ pub trait DynCommand: Send + Sync {
 }
 
 pub trait DynProcess: Send + Sync {
-    fn name(&self) -> &str;
     fn starts_on(&self) -> Option<StartsOn>;
     fn next(&self, input: &Value, progress: &Progress) -> Next;
 }
@@ -481,9 +480,6 @@ impl<C: Command> DynCommand for Typed<C> {
 }
 
 impl<P: Process> DynProcess for Typed<P> {
-    fn name(&self) -> &str {
-        P::NAME
-    }
     fn starts_on(&self) -> Option<StartsOn> {
         P::starts_on()
     }
