@@ -1423,6 +1423,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Deep enough: one concept (what a process asks for, its stream's events, the pure fold and advance) behind a small interface the engine uses as is; Next's constructors hide the serialize-or-stuck rule, advance hides the stuck checks. The 6 commits in 90 days were behaviour fixes (Unknown outcome, non-null params, dead Advance::Done/Progress::ok removed), not a seam moving; splitting it would spread one concept over several files."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/core/src/event.rs",
+      "prod_lines": 141,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "The log's vocabulary: plain value types (Instant, Version, Position, StreamId, By, Meta, NewEvent, Event, Recorded, Rejection, codes) with no behaviour to hide, no pass-through and no tests reaching past an interface; its 5 commits in 90 days each added a field or a doc line its users needed (factum#25, #42, #127). Nothing to deepen."
     }
   ],
   "kept_spans": [
