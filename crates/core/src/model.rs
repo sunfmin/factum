@@ -351,7 +351,6 @@ pub trait Projection: Send + Sync + 'static {
 // ---- erased forms the engine holds ----
 
 pub trait DynAggregate: Send + Sync {
-    fn name(&self) -> &str;
     fn code(&self) -> &str;
     fn ending(&self, kind: &str) -> bool;
     fn current_version(&self, kind: &str) -> u32;
@@ -399,9 +398,6 @@ pub fn process_of<P: Process>() -> Box<dyn DynProcess> {
 }
 
 impl<A: Aggregate> DynAggregate for Typed<A> {
-    fn name(&self) -> &str {
-        A::NAME
-    }
     fn code(&self) -> &str {
         A::code()
     }
