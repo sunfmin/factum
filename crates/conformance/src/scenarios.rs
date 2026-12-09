@@ -18,7 +18,9 @@ use factum_core::{
 use factum_store::{AnswerResult, Append, Batch, StoreError, Unit};
 use serde_json::json;
 
-use crate::domain::{EXPIRES_MS, LIMIT, OrderList, PICKUP_MS, TALLY, unwritable};
+use crate::domain::{
+    AskAgain, EXPIRES_MS, LIMIT, OrderList, PICKUP_MS, PayOrder, TALLY, unwritable,
+};
 use crate::flaky::{Call, appends, records_step};
 use crate::{Backend, World, ann, id, refused, sub};
 
@@ -390,6 +392,26 @@ pub async fn code_that_hands_values_that_do_not_serialize_is_told_why<B: Backend
             other => panic!("{name}: expected stuck, got {other:?}"),
         }
     }
+}
+
+pub async fn a_process_that_asks_for_a_step_again_is_stuck<B: Backend>(b: &B) {
+    let w = World::new(b);
+    let e = w.engine_with(
+        factum::Model::new()
+            .command::<PayOrder>()
+            .process::<AskAgain>(),
+        "a",
+    );
+    let p = start(&e, "ask_again", id()).await;
+    e.settle().await.unwrap();
+    let view = e.process(p).await.unwrap();
+    assert!(view.progress.outcome("pay").is_some(), "the step ran once");
+    assert_eq!(
+        view.finished,
+        Some(Finished::Stuck(
+            "next asked for step \"pay\" again after its outcome".into()
+        ))
+    );
 }
 
 pub async fn a_writer_that_read_an_old_version_decides_again<B: Backend>(b: &B) {

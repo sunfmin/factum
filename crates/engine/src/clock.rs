@@ -26,9 +26,6 @@ impl ManualClock {
     pub fn new(at: Instant) -> ManualClock {
         ManualClock(AtomicI64::new(at.0))
     }
-    pub fn set(&self, at: Instant) {
-        self.0.store(at.0, Ordering::SeqCst);
-    }
     pub fn advance(&self, millis: i64) {
         self.0.fetch_add(millis, Ordering::SeqCst);
     }

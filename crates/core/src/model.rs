@@ -351,7 +351,6 @@ pub trait Projection: Send + Sync + 'static {
 // ---- erased forms the engine holds ----
 
 pub trait DynAggregate: Send + Sync {
-    fn name(&self) -> &str;
     fn code(&self) -> &str;
     fn ending(&self, kind: &str) -> bool;
     fn current_version(&self, kind: &str) -> u32;
@@ -362,7 +361,6 @@ pub trait DynAggregate: Send + Sync {
 }
 
 pub trait DynCommand: Send + Sync {
-    fn name(&self) -> &str;
     fn aggregate(&self) -> &str;
     fn stream(&self, params: &Value) -> Result<Uuid, Rejection>;
     /// The events the command decides on, or its rejection. The outer error
@@ -379,7 +377,6 @@ pub trait DynCommand: Send + Sync {
 }
 
 pub trait DynProcess: Send + Sync {
-    fn name(&self) -> &str;
     fn starts_on(&self) -> Option<StartsOn>;
     fn next(&self, input: &Value, progress: &Progress) -> Next;
 }
@@ -399,9 +396,6 @@ pub fn process_of<P: Process>() -> Box<dyn DynProcess> {
 }
 
 impl<A: Aggregate> DynAggregate for Typed<A> {
-    fn name(&self) -> &str {
-        A::NAME
-    }
     fn code(&self) -> &str {
         A::code()
     }
@@ -445,9 +439,6 @@ impl<A: Aggregate> DynAggregate for Typed<A> {
 }
 
 impl<C: Command> DynCommand for Typed<C> {
-    fn name(&self) -> &str {
-        C::NAME
-    }
     fn aggregate(&self) -> &str {
         <C::Aggregate as Aggregate>::NAME
     }
@@ -489,9 +480,6 @@ impl<C: Command> DynCommand for Typed<C> {
 }
 
 impl<P: Process> DynProcess for Typed<P> {
-    fn name(&self) -> &str {
-        P::NAME
-    }
     fn starts_on(&self) -> Option<StartsOn> {
         P::starts_on()
     }

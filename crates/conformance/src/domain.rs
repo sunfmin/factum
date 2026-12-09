@@ -508,6 +508,18 @@ pub mod unwritable {
     }
 }
 
+/// Asks for its `pay` step whatever its progress, so again after the
+/// step's outcome: a `next` that forgot to read what it already did.
+pub struct AskAgain;
+
+impl Process for AskAgain {
+    const NAME: &'static str = "ask_again";
+    type Input = OrderRef;
+    fn next(i: &OrderRef, _: &Progress) -> Next {
+        Next::run("pay", "order.pay", json!({ "order": i.order }))
+    }
+}
+
 /// The counter the recurring tally adds to.
 pub const TALLY: Uuid = Uuid::from_u128(0x7a11);
 
