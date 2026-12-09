@@ -361,7 +361,6 @@ pub trait DynAggregate: Send + Sync {
 }
 
 pub trait DynCommand: Send + Sync {
-    fn name(&self) -> &str;
     fn aggregate(&self) -> &str;
     fn stream(&self, params: &Value) -> Result<Uuid, Rejection>;
     /// The events the command decides on, or its rejection. The outer error
@@ -441,9 +440,6 @@ impl<A: Aggregate> DynAggregate for Typed<A> {
 }
 
 impl<C: Command> DynCommand for Typed<C> {
-    fn name(&self) -> &str {
-        C::NAME
-    }
     fn aggregate(&self) -> &str {
         <C::Aggregate as Aggregate>::NAME
     }
