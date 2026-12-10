@@ -857,6 +857,12 @@
       "test": "factum-conformance::memory::a_fill_sets_only_the_fields_a_row_lacks",
       "hash": "7ff5250ea9e3a378",
       "reason": "Setups conflict: with_firsts makes OrderList write only the firsts table in place of its listing, so folding one test into the other would change what it checks; merging needs a second projection shape, not a table"
+    },
+    {
+      "suite": "rust",
+      "test": "factum-conformance::memory::a_task_whose_lease_ran_out_is_taken_over",
+      "hash": "4122c0e973065d1b",
+      "reason": "Its assertions are not in a_worker_claims_heartbeats_and_finishes_a_task: a lease that ran out is refused on heartbeat and finish (lease_lost), the next claim is attempt 2 and reads as taken over, and the second holder's answer completes the process. Folding them in would make the other test's holder lose its lease, changing what it checks (a heartbeat keeps the task, its holder finishes it), and hide which of the two guarantees failed."
     }
   ],
   "kept_files": [
