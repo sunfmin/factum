@@ -164,6 +164,7 @@ macro_rules! suite {
             a_process_runs_to_completion,
             a_refused_step_is_compensated,
             a_step_whose_runner_dies_at_its_outcome_runs_once,
+            a_step_another_runner_recorded_first_runs_once,
             a_schedule_whose_runner_dies_at_its_outcome_runs_once,
             a_recurring_run_whose_runner_dies_at_its_outcome_runs_once_per_period,
             a_call_whose_answer_was_lost_is_made_again_and_done_once,

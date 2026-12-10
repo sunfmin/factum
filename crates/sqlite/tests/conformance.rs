@@ -396,6 +396,19 @@ fn a_database_of_a_newer_schema_is_refused_at_open() {
     }
 }
 
+#[test]
+fn a_file_that_is_no_database_is_refused_at_open_saying_why() {
+    let path = new_path();
+    std::fs::write(&path, "x".repeat(4096)).unwrap();
+    match SqliteStore::open(&path) {
+        Err(StoreError::Backend(said)) => {
+            assert!(said.contains("not a database"), "{said}");
+        }
+        Err(e) => panic!("refused with {e}, not Backend"),
+        Ok(_) => panic!("a file of no database was opened"),
+    }
+}
+
 struct Sqlite;
 
 impl Backend for Sqlite {

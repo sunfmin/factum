@@ -656,6 +656,32 @@ pub async fn a_step_whose_runner_dies_at_its_outcome_runs_once<B: Backend>(b: &B
     }
 }
 
+pub async fn a_step_another_runner_recorded_first_runs_once<B: Backend>(b: &B) {
+    let w = World::new(b);
+    let (a, flaky) = w.flaky("a");
+    let o = place(&a, 5).await;
+    let p = id();
+    let input = json!({ "order": o, "command": "order.pay" });
+    a.start("settle", p, input, ann()).await.unwrap();
+    // Just before a records the step's outcome, its lease runs out and
+    // another runner takes the process over and runs it to its end.
+    let bb = w.engine("b");
+    let clock = w.clock.clone();
+    flaky.race_on(
+        |u| records_step(u, "run"),
+        Box::pin(async move {
+            clock.advance(Options::default().advance_lease_ms);
+            bb.settle().await.unwrap();
+        }),
+    );
+    a.settle().await.unwrap();
+    assert_eq!(count(&a, o, "OrderPaid").await, 1, "paid once");
+    let view = a.process(p).await.unwrap();
+    let recorded = view.progress.outcome("run");
+    assert!(matches!(recorded, Some(Outcome::Ok(_))), "{recorded:?}");
+    assert_eq!(view.finished, Some(Finished::Completed(json!("done"))));
+}
+
 pub async fn a_schedule_whose_runner_dies_at_its_outcome_runs_once<B: Backend>(b: &B) {
     // Each order's schedule: `order.expire` of a placed order (cancels),
     // of a paid one (refused, its rejection recorded), and
