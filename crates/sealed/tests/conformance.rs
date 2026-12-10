@@ -291,7 +291,10 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         assert_eq!(held.lease_until, Some(Instant(100)));
         assert!(deliver(handle, 999).await.is_empty(), "tokyo is paced");
         assert_eq!(handle.snapshot(&s).await.unwrap(), Some(snapshot.clone()));
-        assert_eq!(handle.dead_letters("notes").await.unwrap(), [dead.clone()]);
+        assert_eq!(
+            handle.dead_letters("notes").await.unwrap(),
+            vec![dead.clone()]
+        );
     }
     assert_eq!(deliver(&fresh, 1_000).await.len(), 1, "paced until 1000");
 }
