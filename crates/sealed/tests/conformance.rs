@@ -42,7 +42,7 @@ use std::process::Command;
 
 use factum::{Store, StoreError};
 use factum_core::{Instant, Position, StreamId, Uuid, Version, Work, WorkChange, WorkKind};
-use factum_store::{Append, Claim, Snapshot, Unit};
+use factum_store::{Append, Batch, Claim, DeadLetter, Snapshot, Unit};
 use serde_json::json;
 
 /// Appends one event to `stream`, expected at `version`.
@@ -235,13 +235,33 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         ..Unit::default()
     };
     store.commit(unit).await.unwrap();
-    // A snapshot, also only the state's.
+    // A snapshot and a dead letter, also only the state's.
     let snapshot = Snapshot {
         version: Version(10),
         code: "v1".into(),
         state: json!({ "n": 9 }),
     };
     store.keep_snapshot(&s, snapshot.clone()).await.unwrap();
+    let dead = DeadLetter {
+        projection: "notes".into(),
+        position: Position(1, 0),
+        event: Uuid::now_v7(),
+        stream: s.clone(),
+        version: Version(1),
+        error: "failed".into(),
+    };
+    store.reset_projection("notes", 1, "[]", &[]).await.unwrap();
+    let batch = Batch {
+        projection: "notes".into(),
+        version: 1,
+        from: Position::default(),
+        to: Position(1, 0),
+        ops: vec![],
+        dead: vec![dead.clone()],
+        resolved: vec![],
+        stop: false,
+    };
+    store.apply_projection(batch).await.unwrap();
     // Each renew writes the whole row again, over 3 KB: 100 of them write
     // over 300 KB the file does not keep.
     let (mut largest, mut last, mut shrank) = (0, 0, 0);
@@ -271,6 +291,7 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         assert_eq!(held.lease_until, Some(Instant(100)));
         assert!(deliver(handle, 999).await.is_empty(), "tokyo is paced");
         assert_eq!(handle.snapshot(&s).await.unwrap(), Some(snapshot.clone()));
+        assert_eq!(handle.dead_letters("notes").await.unwrap(), [dead.clone()]);
     }
     assert_eq!(deliver(&fresh, 1_000).await.len(), 1, "paced until 1000");
 }
