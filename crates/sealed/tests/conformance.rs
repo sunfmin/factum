@@ -42,7 +42,7 @@ use std::process::Command;
 
 use factum::{Store, StoreError};
 use factum_core::{Instant, Position, StreamId, Uuid, Version, Work, WorkChange, WorkKind};
-use factum_store::{Append, Claim, Unit};
+use factum_store::{Append, Claim, Snapshot, Unit};
 use serde_json::json;
 
 /// Appends one event to `stream`, expected at `version`.
@@ -235,6 +235,13 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         ..Unit::default()
     };
     store.commit(unit).await.unwrap();
+    // A snapshot, also only the state's.
+    let snapshot = Snapshot {
+        version: Version(10),
+        code: "v1".into(),
+        state: json!({ "n": 9 }),
+    };
+    store.keep_snapshot(&s, snapshot.clone()).await.unwrap();
     // Each renew writes the whole row again, over 3 KB: 100 of them write
     // over 300 KB the file does not keep.
     let (mut largest, mut last, mut shrank) = (0, 0, 0);
@@ -263,6 +270,7 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         let held = handle.work(WorkKind::Task, id).await.unwrap().unwrap();
         assert_eq!(held.lease_until, Some(Instant(100)));
         assert!(deliver(handle, 999).await.is_empty(), "tokyo is paced");
+        assert_eq!(handle.snapshot(&s).await.unwrap(), Some(snapshot.clone()));
     }
     assert_eq!(deliver(&fresh, 1_000).await.len(), 1, "paced until 1000");
 }
