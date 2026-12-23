@@ -41,6 +41,7 @@ covers = [
   { action = "charged_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "paid_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "printed_at_most_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
+  { action = "lost_answer_at_most_once_ends_unknown", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "unknown_never_done", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "failed_never_done", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "nothing_lost", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
@@ -81,8 +82,7 @@ check = ["test old_events_are_read_in_their_current_shape"]
 name = "lost-answer-at-most-once-ends-unknown"
 says = "Delivered at least once under the step's key, or **at most once**, in which case a call whose answer was lost ends `Unknown` for `next` to reconcile."
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:8"
-check = ["test a_call_whose_answer_was_lost_is_made_again_and_done_once, an_at_most_once_call_whose_answer_was_lost_ends_unknown"]
-why = "the scenarios line the lost answer up by hand; across orders the simulation and the model keep it as printed_at_most_once and unknown_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+check = ["test a_call_whose_answer_was_lost_is_made_again_and_done_once, an_at_most_once_call_whose_answer_was_lost_ends_unknown", "sim", "model exactly-once"]
 
 [[promise]]
 name = "taken-over-after-last-attempt-ends-unknown"

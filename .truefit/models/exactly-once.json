@@ -1,7 +1,7 @@
 {
-  "commit": "edcb53b477cb5749c175da99e323d48dccc61f99",
-  "date": "2026-12-01",
-  "inputs": "ec95ccf253a7367135e221bff0374c90873b75557a298e21f07a83f3f0f59a65",
+  "commit": "0e7a070c4165e5d2f82d22107551a6071465991e",
+  "date": "2026-12-23",
+  "inputs": "5b3a705585dfa01692750ecf6da5ced4152720def3a7584030ed72a205850b98",
   "result": "passes",
   "traces": {
     "accept": [
@@ -30,6 +30,12 @@
         "file": ".truefit/traces/exactly-once/reject/failed_after_call.jsonl",
         "result": "disallowed",
         "step": 6
+      },
+      {
+        "breaks": "lost_answer_at_most_once_ends_unknown",
+        "file": ".truefit/traces/exactly-once/reject/lost_print_done.jsonl",
+        "result": "disallowed",
+        "step": 7
       },
       {
         "breaks": "paid_once",

@@ -220,6 +220,8 @@ struct Seen {
     /// once an order is charged, not while none is.
     checked: BTreeSet<&'static str>,
     broken: Option<&'static str>,
+    /// `Sim::lost`, as this step leaves it.
+    lost: Vec<bool>,
 }
 
 struct Sim {
@@ -234,6 +236,9 @@ struct Sim {
     orders: Vec<Order>,
     /// The runners still to tick in this round of settling.
     round: Vec<usize>,
+    /// Each order's receipt row as the step before left it: whether its
+    /// print was taken over from a lease that ran out.
+    lost: Vec<bool>,
 }
 
 impl Sim {
@@ -281,6 +286,7 @@ impl Sim {
             restarts: 0,
             orders: Vec::new(),
             round: Vec::new(),
+            lost: Vec::new(),
         };
         for _ in 0..RUNNERS {
             let r = sim.runner();
@@ -335,8 +341,9 @@ impl Sim {
     }
 
     /// Prints the step and whether every invariant holds after it.
-    fn report(&self, step: u64, event: &str) -> bool {
+    fn report(&mut self, step: u64, event: &str) -> bool {
         let seen = self.seen();
+        self.lost = seen.lost;
         println!(
             "{}",
             json!({ "step": step, "event": event, "state": seen.state, "checked": seen.checked })
@@ -505,8 +512,8 @@ impl Sim {
         let outside = self.outside.lock().unwrap();
         let mut broken = None;
         let mut checked = BTreeSet::new();
-        let mut orders = Vec::new();
-        for o in &self.orders {
+        let (mut orders, mut lost) = (Vec::new(), Vec::new());
+        for (i, o) in self.orders.iter().enumerate() {
             let charged = outside.charged.get(&o.id).map_or(0, BTreeSet::len);
             let printed = *outside
                 .printed
@@ -520,6 +527,7 @@ impl Sim {
             let receipt = self.process(o.receipt, "print", &["print"]);
             let done = |s: &Standing| matches!(s.outcome, Some(Outcome::Ok(_)));
             let failed = |s: &Standing| matches!(s.outcome, Some(Outcome::Failed(_)));
+            let was_lost = self.lost.get(i) == Some(&true);
             // Each invariant, the state it is about, and whether it holds.
             let checks = [
                 ("charged_once", charged >= 1, charged <= 1),
@@ -529,6 +537,11 @@ impl Sim {
                 ("unknown_never_done", done(&receipt), printed == 1),
                 ("failed_never_done", failed(&checkout), charged == 0),
                 ("failed_never_done", failed(&receipt), printed == 0),
+                (
+                    "lost_answer_at_most_once_ends_unknown",
+                    was_lost && receipt.outcome.is_some(),
+                    matches!(receipt.outcome, Some(Outcome::Unknown(_))),
+                ),
                 (
                     "nothing_lost",
                     !(checkout.finished && receipt.finished),
@@ -541,6 +554,7 @@ impl Sim {
                     broken = broken.or(Some(name));
                 }
             }
+            lost.push(receipt.state["action"]["taken_over"] == true);
             orders.push(json!({
                 "over": o.total > LIMIT,
                 "charged": charged,
@@ -577,6 +591,7 @@ impl Sim {
             }),
             checked,
             broken,
+            lost,
         }
     }
 

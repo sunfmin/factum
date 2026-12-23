@@ -255,6 +255,12 @@ charged_once == \A o \in O : orders[o].charged <= 1
 paid_once == \A o \in O : orders[o].paid <= 1
 \* An at-most-once call is made at most once.
 printed_at_most_once == \A o \in O : orders[o].printed <= 1
+\* An at-most-once call taken over from a lease that ran out, its answer
+\* lost, ends Unknown and nothing else.
+lost_answer_at_most_once_ends_unknown ==
+    [][\A o \in O :
+         LET ended == orders'[o].receipt.steps.print IN
+         P(o, "receipt").action.taken_over /\ ended # "" => ended = "unknown"]_vars
 \* No step is recorded done whose call was not made.
 unknown_never_done ==
     \A o \in O : /\ P(o, "checkout").steps.charge = "ok" => orders[o].charged = 1

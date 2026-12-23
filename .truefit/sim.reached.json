@@ -1,29 +1,33 @@
 {
-  "date": "2026-11-25",
+  "date": "2026-12-23",
   "reached": {
     "charged_once": {
-      "seed": "1730815893",
+      "seed": "1508982569",
       "seeds": 100
     },
     "failed_never_done": {
-      "seed": "433746262",
-      "seeds": 3
+      "seed": "1508982569",
+      "seeds": 8
+    },
+    "lost_answer_at_most_once_ends_unknown": {
+      "seed": "1508982569",
+      "seeds": 97
     },
     "nothing_lost": {
-      "seed": "1730815893",
+      "seed": "1508982569",
       "seeds": 100
     },
     "paid_once": {
-      "seed": "1730815893",
+      "seed": "1508982569",
       "seeds": 100
     },
     "printed_at_most_once": {
-      "seed": "1730815893",
-      "seeds": 99
+      "seed": "1508982569",
+      "seeds": 98
     },
     "unknown_never_done": {
-      "seed": "1730815893",
-      "seeds": 99
+      "seed": "1508982569",
+      "seeds": 100
     }
   },
   "seeds": 100
