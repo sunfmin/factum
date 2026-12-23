@@ -287,7 +287,8 @@ name = "a-writer-gives-up-after-1000-losses"
 says = "a writer that loses a race yields once before deciding again, up to 1000 times"
 source = "docs/adr/0017-async-on-no-particular-runtime.md:5"
 check = ["test a_writer_that_read_an_old_version_decides_again, a_writer_that_loses_every_race_gives_up, writers_in_parallel_keep_versions_unique"]
-why = "the bound is one loop's count: Flaky lines up a writer losing every race, and parallel writers race for real on every store"
+why_forever = true
+why = "the count is a local of the writer's own loop, which one task runs step by step and no other can reach: others can only make it lose, and the worst order, losing every race, is the one the scenario lines up"
 
 [[promise]]
 name = "queries-take-only-declared-columns"
