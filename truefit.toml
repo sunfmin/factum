@@ -223,8 +223,9 @@ why = "a claim is one store transaction, alone under the store's one lock (the i
 name = "renew-only-a-live-lease"
 says = "— only a lease that has not run out; `work(kind, id)`; `work_named(kind, name)`."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:24"
-check = ["test a_result_whose_lease_ran_out_meanwhile_is_refused, a_retry_whose_lease_ran_out_meanwhile_changes_nothing"]
-why = "the scenarios run a lease out by hand on every store; across orders the simulation and the model keep what rests on it as charged_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+check = ["test a_result_whose_lease_ran_out_meanwhile_is_refused, a_retry_whose_lease_ran_out_meanwhile_changes_nothing, a_task_whose_lease_ran_out_is_taken_over"]
+why_forever = true
+why = "a renewal is one store transaction, alone under the store's one lock: it compares the row's lease and its end with the now it is given and moves the end in the same step, so no order of runners comes between; what rests on it across orders, the simulation and the model keep as no_call_after_takeover"
 
 [[promise]]
 name = "projection-batch-all-or-none"
