@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use factum_core::{
-    Event, Instant, Position, Query, StreamId, Table, Uuid, Value, Version, Work, WorkChange,
-    WorkKind,
+    Event, Instant, Position, StreamId, Table, Uuid, Value, Version, Work, WorkChange, WorkKind,
 };
 
 use crate::{
@@ -343,16 +342,6 @@ impl Store for MemoryStore {
             c.stopped = batch.stop;
         }
         Ok(())
-    }
-
-    async fn query(
-        &self,
-        projection: &str,
-        at: &Checkpoint,
-        query: &Query,
-    ) -> Result<Vec<(String, Value)>> {
-        let rows = self.rows(projection, at, &query.table).await?;
-        Ok(factum_core::answer(rows, query))
     }
 
     async fn rows(

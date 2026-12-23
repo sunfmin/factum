@@ -223,11 +223,8 @@ impl Sim {
         (event, w.doing.is_none() && w.given.is_none())
     }
 
-    pub(super) fn tasks_finished(&self) -> bool {
-        self.tasks
-            .tasks
-            .iter()
-            .all(|t| now(self.front.process(t.process)).is_ok_and(|v| v.finished.is_some()))
+    pub(super) fn task_processes(&self) -> impl Iterator<Item = Uuid> + '_ {
+        self.tasks.tasks.iter().map(|t| t.process)
     }
 
     /// Reads each task as the step left it, and whether it went from the

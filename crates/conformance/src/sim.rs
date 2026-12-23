@@ -542,15 +542,10 @@ impl Sim {
     }
 
     fn all_finished(&self) -> bool {
-        self.orders.iter().all(|o| self.finished(o)) && self.tasks_finished()
-    }
-
-    fn finished(&self, o: &Order) -> bool {
-        [o.checkout, o.receipt].iter().all(|p| {
-            now(self.front.process(*p))
-                .map(|v| v.finished.is_some())
-                .unwrap_or(false)
-        })
+        let orders = self.orders.iter().flat_map(|o| [o.checkout, o.receipt]);
+        orders
+            .chain(self.task_processes())
+            .all(|p| now(self.front.process(p)).is_ok_and(|v| v.finished.is_some()))
     }
 
     /// The state the invariants read, and the first invariant broken.

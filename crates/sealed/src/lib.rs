@@ -15,8 +15,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use factum_core::{
-    Event, Instant, Position, Query, StreamId, Table, Uuid, Value, Version, Work, WorkChange,
-    WorkKind,
+    Event, Instant, Position, StreamId, Table, Uuid, Value, Version, Work, WorkChange, WorkKind,
 };
 use factum_store::{
     Answer, Batch, Checkpoint, Claim, DeadLetter, Result, Snapshot, Store, Unit, apply_op,
@@ -317,16 +316,6 @@ impl Store for SealedStore {
             }
             Ok(())
         })
-    }
-
-    async fn query(
-        &self,
-        projection: &str,
-        at: &Checkpoint,
-        query: &Query,
-    ) -> Result<Vec<(String, Value)>> {
-        let rows = self.rows(projection, at, &query.table).await?;
-        Ok(factum_core::answer(rows, query))
     }
 
     async fn rows(

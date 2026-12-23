@@ -279,14 +279,19 @@ pub trait Store: Send + Sync + 'static {
     fn apply_projection(&self, batch: Batch) -> impl Future<Output = Result<()>> + Send;
 
     /// Answers a query over one of the projection's tables. The engine has
-    /// checked that it names only declared columns. `Stale`, as every read
-    /// below, if the projection was not built as `at` ([`check_read`]).
+    /// checked that it names only declared columns; a store with an index
+    /// of its own answers it there. `Stale`, as every read below, if the projection was not built as `at` ([`check_read`]).
     fn query(
         &self,
         projection: &str,
         at: &Checkpoint,
         query: &Query,
-    ) -> impl Future<Output = Result<Vec<(String, Value)>>> + Send;
+    ) -> impl Future<Output = Result<Vec<(String, Value)>>> + Send {
+        async move {
+            let rows = self.rows(projection, at, &query.table).await?;
+            Ok(factum_core::answer(rows, query))
+        }
+    }
 
     fn rows(
         &self,

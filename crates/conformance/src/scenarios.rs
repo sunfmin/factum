@@ -2021,33 +2021,29 @@ pub async fn a_projection_rebuilt_under_a_read_is_not_served<B: Backend>(b: &B) 
             });
             (w, e, flaky, o, rebuild)
         };
-        // What each read answers of a projection other code built.
-        fn unbuilt<T: std::fmt::Debug>(newer: bool, read: Result<T, Error>) -> Option<T> {
+        fn none_read<T: Default + PartialEq + std::fmt::Debug>(
+            newer: bool,
+            read: Result<T, Error>,
+        ) {
             if newer {
                 assert_eq!(refused(read), codes::NEWER_VERSION);
-                return None;
+            } else {
+                assert_eq!(read.unwrap(), T::default());
             }
-            Some(read.unwrap())
         }
-        let (_w, e, flaky, _, rebuild) = world().await;
-        flaky.race_on_read(rebuild);
-        let rows = unbuilt(newer, e.rows("orders", "orders").await);
-        assert_eq!(rows.unwrap_or_default(), []);
-
-        let (_w, e, flaky, o, rebuild) = world().await;
-        flaky.race_on_read(rebuild);
-        let row = unbuilt(newer, e.row("orders", "orders", &o.to_string()).await);
-        assert_eq!(row.flatten(), None);
-
-        let (_w, e, flaky, _, rebuild) = world().await;
-        flaky.race_on_read(rebuild);
-        let rows = unbuilt(newer, e.query("orders", &Query::table("orders")).await);
-        assert_eq!(rows.unwrap_or_default(), []);
-
-        let (_w, e, flaky, _, rebuild) = world().await;
-        flaky.race_on_read(rebuild);
-        let dead = unbuilt(newer, e.dead_letters("orders").await);
-        assert_eq!(dead.unwrap_or_default(), []);
+        // Runs one read, the rebuild coming between, on a world of its own:
+        // it answers as of a projection other code built.
+        macro_rules! reads_none {
+            (|$e:ident, $o:ident| $read:expr) => {{
+                let (_w, $e, flaky, $o, rebuild) = world().await;
+                flaky.race_on_read(rebuild);
+                none_read(newer, $read.await);
+            }};
+        }
+        reads_none!(|e, _o| e.rows("orders", "orders"));
+        reads_none!(|e, o| e.row("orders", "orders", &o.to_string()));
+        reads_none!(|e, _o| e.query("orders", &Query::table("orders")));
+        reads_none!(|e, _o| e.dead_letters("orders"));
 
         // A retry by code that would project it, raced before it reads the
         // dead letter and before it writes its batch.
