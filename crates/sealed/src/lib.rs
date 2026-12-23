@@ -110,11 +110,16 @@ fn change(tx: &mut Tx, change: WorkChange) -> Result<()> {
             name,
             key,
             not_before,
-        } => tx.emit(Op::Pace {
-            name,
-            key,
-            not_before,
-        }),
+        } => {
+            let slot = (name, key);
+            let held = tx.state.paces.get(&slot).copied();
+            let (name, key) = slot;
+            tx.emit(Op::Pace {
+                name,
+                key,
+                not_before: held.map_or(not_before, |p| p.max(not_before)),
+            })
+        }
     }
 }
 

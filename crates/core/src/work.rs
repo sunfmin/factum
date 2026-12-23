@@ -188,7 +188,8 @@ pub enum WorkChange {
         lease: Uuid,
         due: Instant,
     },
-    /// Holds the tasks of `name` with ordering key `key` until `not_before`.
+    /// Holds the tasks of `name` with ordering key `key` until `not_before`,
+    /// or a later pace the key has already.
     Pace {
         name: String,
         key: String,

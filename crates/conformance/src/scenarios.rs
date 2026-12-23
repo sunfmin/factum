@@ -1379,6 +1379,42 @@ pub async fn a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace<B: Backen
     );
 }
 
+pub async fn a_pace_is_never_cut_short_by_an_end_decided_earlier<B: Backend>(b: &B) {
+    let w = World::new(b);
+    let (e, flaky) = w.flaky("a");
+    let mut deliveries = Vec::new();
+    for _ in 0..3 {
+        let p = id();
+        let to = json!({ "order": id(), "store": "tokyo" });
+        e.start("delivery", p, to, ann()).await.unwrap();
+        e.settle().await.unwrap();
+        deliveries.push(p);
+    }
+    e.claim_task("deliver", "w1", 10_000)
+        .await
+        .unwrap()
+        .unwrap();
+    w.advance(10_000);
+    // w2 takes the first over and ends it Unknown, as of now; before that
+    // is recorded, ten seconds pass and the second is cancelled.
+    let (other, clock) = (w.engine("b"), w.clock.clone());
+    let second = step_key(deliveries[1], "deliver");
+    flaky.race_on(
+        |u| records_step(u, "deliver"),
+        Box::pin(async move {
+            clock.advance(10_000);
+            other.cancel_task(second, ann()).await.unwrap();
+        }),
+    );
+    for wait in [9_999, 1] {
+        let early = e.claim_task("deliver", "w2", 10_000).await.unwrap();
+        assert!(early.is_none(), "the cancelled task's end paces tokyo");
+        w.advance(wait);
+    }
+    let third = e.claim_task("deliver", "w2", 10_000).await.unwrap();
+    assert_eq!(third.unwrap().process, Some(deliveries[2]));
+}
+
 pub async fn a_cancelled_task_ends_its_step_cancelled<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");

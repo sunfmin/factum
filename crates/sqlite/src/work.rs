@@ -174,7 +174,8 @@ pub(crate) fn change(tx: &Transaction, change: &WorkChange) -> Result<()> {
             return transition(tx, *kind, *id, |w, woken| release_row(w, woken, *due));
         }
         WorkChange::Pace { name, key, not_before } => tx.execute(
-            "INSERT OR REPLACE INTO paces (name, key, not_before) VALUES (?1, ?2, ?3)",
+            "INSERT INTO paces (name, key, not_before) VALUES (?1, ?2, ?3)
+             ON CONFLICT DO UPDATE SET not_before = MAX(not_before, excluded.not_before)",
             params![name, key, not_before.0],
         ),
     }

@@ -104,7 +104,8 @@ impl Inner {
                 key,
                 not_before,
             } => {
-                self.paces.insert((name, key), not_before);
+                let pace = self.paces.entry((name, key)).or_insert(not_before);
+                *pace = not_before.max(*pace);
             }
         }
     }
