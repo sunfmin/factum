@@ -1,0 +1,42 @@
+{
+  "commit": "34b8169a318a80ea8e1ea197cb9ed1b16f5febe4",
+  "date": "2026-12-23",
+  "inputs": "69743ebf7df7c6306a50555c69cca1f9ca3dd24bac0f8a1d8a27d90437b5a0e0",
+  "result": "passes",
+  "traces": {
+    "accept": [
+      {
+        "breaks": null,
+        "file": ".truefit/traces/tasks/accept/seed-7.jsonl",
+        "result": "allowed",
+        "step": null
+      }
+    ],
+    "reject": [
+      {
+        "breaks": "task_ends_as_action_does",
+        "file": ".truefit/traces/tasks/reject/lost_ends_failed.jsonl",
+        "result": "disallowed",
+        "step": 8
+      },
+      {
+        "breaks": "task_ends_as_action_does",
+        "file": ".truefit/traces/tasks/reject/printed_again.jsonl",
+        "result": "disallowed",
+        "step": 6
+      },
+      {
+        "breaks": "task_ends_as_action_does",
+        "file": ".truefit/traces/tasks/reject/two_of_a_key.jsonl",
+        "result": "disallowed",
+        "step": 6
+      },
+      {
+        "breaks": "task_ends_as_action_does",
+        "file": ".truefit/traces/tasks/reject/unpaced.jsonl",
+        "result": "disallowed",
+        "step": 8
+      }
+    ]
+  }
+}

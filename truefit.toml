@@ -1,5 +1,5 @@
 # truefit (`truefit --help`) runs factum's own seeded simulation of the
-# engine (crates/conformance/src/sim.rs) and keeps the seeds that fail.
+# engine (crates/conformance/src/sim.rs and sim/) and keeps the seeds that fail.
 
 [sim]
 run = ["cargo", "run", "-q", "-p", "factum-conformance", "--bin", "sim", "--"] # truefit appends the seed
@@ -8,7 +8,7 @@ seeds = 100
 # What factum promises for the work that outlives a command, checked by TLC
 # in every order within its bounds; the simulation's runs are its traces:
 # `cargo run -q -p factum-conformance --bin sim -- 7 > run.jsonl;
-# truefit model --trace run.jsonl`.
+# truefit model exactly-once --trace run.jsonl`.
 [[model]]
 name = "exactly-once"
 spec = "models/ExactlyOnce.tla"
@@ -53,6 +53,39 @@ covers = [
 # TLC tries every value the model allows.
 [model.trace]
 orders = "r.state.orders"
+
+# What factum promises for the tasks workers pull: how one ends, and the
+# order and pace of an ordering key. The simulation's runs are its traces too:
+# `truefit model tasks --trace run.jsonl`.
+[[model]]
+name = "tasks"
+spec = "models/Tasks.tla"
+config = "models/Tasks.cfg"
+limit = 120
+
+commit = "34b8169a318a80ea8e1ea197cb9ed1b16f5febe4"
+covers = [
+  { action = "Queue", file = "crates/conformance/src/sim/tasks.rs", function = "Sim::queue" },
+  { action = "Put", file = "crates/core/src/work.rs", function = "effects" },
+  { action = "Claim", file = "crates/engine/src/work.rs", function = "Engine::claim_task" },
+  { action = "Claim", file = "crates/store/src/lib.rs", function = "claim_row" },
+  { action = "Claim", file = "crates/store/src/memory.rs", function = "Inner::claimable" },
+  { action = "End", file = "crates/engine/src/work.rs", function = "Engine::end_attempt, Engine::answer_step" },
+  { action = "End", file = "crates/store/src/memory.rs", function = "Inner::change" },
+  { action = "EndUnknown", file = "crates/core/src/model.rs", function = "RetryPolicy::on_claim" },
+  { action = "Hand", file = "crates/engine/src/work.rs", function = "Engine::claim_task" },
+  { action = "Done", file = "crates/engine/src/work.rs", function = "Engine::finish_task" },
+  { action = "Failed", file = "crates/engine/src/work.rs", function = "Engine::finish_task" },
+  { action = "Failed", file = "crates/core/src/model.rs", function = "RetryPolicy::after_failure" },
+  { action = "Refused", file = "crates/engine/src/work.rs", function = "Engine::held" },
+  { action = "Cancel", file = "crates/engine/src/work.rs", function = "Engine::cancel_task" },
+  { action = "task_ends_as_action_does", file = "crates/conformance/src/sim/tasks.rs", function = "Sim::tasks_seen, Sim::claimed_in_turn" },
+]
+
+# The claims workers hold and were not answered yet are left free.
+[model.trace]
+tasks = "r.state.tasks"
+paced = "{r.state.paced[i] : i \\in DOMAIN r.state.paced}"
 
 # What the ADRs promise, each tied to the cheapest check that breaks when
 # it does (`truefit promise`). A `test` check's names are scenarios of
@@ -109,8 +142,7 @@ why = "the simulation and the model drive no tasks; the scenarios run workers' l
 name = "task-ends-as-action-does"
 says = "ends as an action does once they are spent (`Unknown` if the last attempt's lease ran out, `Failed` if it answered an error); may be done at most once; may be cancelled; may carry an **ordering key** (one at a time per key, in order, paced)"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:17"
-check = ["test a_failed_attempt_is_tried_again, an_at_most_once_task_whose_lease_ran_out_ends_unknown, a_cancelled_task_ends_its_step_cancelled, tasks_with_one_ordering_key_run_one_at_a_time_paced, a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace"]
-why = "the simulation and the model drive no tasks; the scenarios line up crashes and takeovers of workers with Flaky"
+check = ["test a_failed_attempt_is_tried_again, an_at_most_once_task_whose_lease_ran_out_ends_unknown, a_cancelled_task_ends_its_step_cancelled, tasks_with_one_ordering_key_run_one_at_a_time_paced, a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace, a_pace_is_never_cut_short_by_an_end_decided_earlier", "sim", "model tasks"]
 
 [[promise]]
 name = "projection-reads-final-in-order"

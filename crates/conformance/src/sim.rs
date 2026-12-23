@@ -31,13 +31,15 @@ use serde_json::json;
 
 use crate::START;
 use crate::domain::{
-    CancelOrder, Checkout, CheckoutProcess, ExpireOrder, LIMIT, OrderRef, PayOrder, Place,
-    PlaceOrder, ReceiptProcess, charge_policy,
+    CancelOrder, Checkout, CheckoutProcess, DeliveryProcess, ExpireOrder, LIMIT, OrderRef,
+    PayOrder, Place, PlaceOrder, PrintProcess, ReceiptProcess, charge_policy,
 };
 use crate::flaky::{Call, Flaky, short};
 
+mod tasks;
+
 /// How many steps one seed runs before it settles.
-const STEPS: u64 = 400;
+const STEPS: u64 = 600;
 const RUNNERS: usize = 3;
 const MAX_ORDERS: usize = 6;
 /// How many steps settling may take before what is left counts as lost.
@@ -199,6 +201,7 @@ fn now<T: Send>(fut: impl Future<Output = T> + Send) -> T {
     }
 }
 
+type Handle = (Arc<Engine<Flaky<MemoryStore>>>, Arc<Flaky<MemoryStore>>);
 type TickFuture = BoxFuture<Result<Tick, Error>>;
 
 struct Runner {
@@ -244,6 +247,7 @@ struct Sim {
     lost: Vec<bool>,
     /// The runner this step drove.
     driven: String,
+    tasks: tasks::Tasks,
 }
 
 impl Sim {
@@ -259,24 +263,29 @@ impl Sim {
         }));
         let (pay, find, print) = (outside.clone(), outside.clone(), outside.clone());
         let model = Arc::new(
-            Model::new()
-                .command::<PlaceOrder>()
-                .command::<PayOrder>()
-                .command::<CancelOrder>()
-                .command::<ExpireOrder>()
-                .process::<CheckoutProcess>()
-                .process::<ReceiptProcess>()
-                .action("payment.charge", charge_policy(), move |key, params| {
-                    call(&pay, "payment.charge", key, &params)
-                })
-                .action("payment.find", charge_policy(), move |key, params| {
-                    call(&find, "payment.find", key, &params)
-                })
-                .action(
-                    "printer.print",
-                    ActionPolicy::default(),
-                    move |key, params| call(&print, "printer.print", key, &params),
-                ),
+            tasks::types().fold(
+                Model::new()
+                    .command::<PlaceOrder>()
+                    .command::<PayOrder>()
+                    .command::<CancelOrder>()
+                    .command::<ExpireOrder>()
+                    .process::<CheckoutProcess>()
+                    .process::<ReceiptProcess>()
+                    .process::<PrintProcess>()
+                    .process::<DeliveryProcess>()
+                    .action("payment.charge", charge_policy(), move |key, params| {
+                        call(&pay, "payment.charge", key, &params)
+                    })
+                    .action("payment.find", charge_policy(), move |key, params| {
+                        call(&find, "payment.find", key, &params)
+                    })
+                    .action(
+                        "printer.print",
+                        ActionPolicy::default(),
+                        move |key, params| call(&print, "printer.print", key, &params),
+                    ),
+                Model::task,
+            ),
         );
         let clock = Arc::new(ManualClock::new(START));
         let store = Arc::new(MemoryStore::new());
@@ -294,31 +303,36 @@ impl Sim {
             round: Vec::new(),
             lost: Vec::new(),
             driven: String::new(),
+            tasks: tasks::Tasks::default(),
         };
         for _ in 0..RUNNERS {
             let r = sim.runner();
             sim.runners.push(r);
         }
+        sim.hire();
         sim
     }
 
     fn runner(&mut self) -> Runner {
         self.restarts += 1;
         let holder = format!("runner-{}", self.restarts);
-        let flaky = Arc::new(Flaky::new(self.store.clone()).pausing(pause));
-        let engine = Engine::new(
-            flaky.clone(),
-            self.model.clone(),
-            self.clock.clone(),
-            holder.as_str(),
-        );
+        let (engine, flaky) = self.handle(&holder);
         Runner {
             holder,
-            engine: Arc::new(engine),
+            engine,
             flaky,
             tick: None,
             stopped: false,
         }
+    }
+
+    /// The shop's engine for `holder`, on a handle that pauses after each
+    /// store write and faults on cue.
+    fn handle(&self, holder: &str) -> Handle {
+        let flaky = Arc::new(Flaky::new(self.store.clone()).pausing(pause));
+        let (model, clock) = (self.model.clone(), self.clock.clone());
+        let engine = Engine::new(flaky.clone(), model, clock, holder);
+        (Arc::new(engine), flaky)
     }
 
     /// Runs the seed: every step, then settling, one JSON line each, and
@@ -339,7 +353,7 @@ impl Sim {
             if !self.report(step, &event) {
                 return;
             }
-            if self.round.is_empty() && self.orders.iter().all(|o| self.finished(o)) {
+            if self.round.is_empty() && self.all_finished() {
                 println!("{}", json!({ "verdict": "pass", "steps": step }));
                 return;
             }
@@ -349,7 +363,15 @@ impl Sim {
 
     /// Prints the step and whether every invariant holds after it.
     fn report(&mut self, step: u64, event: &str) -> bool {
-        let seen = self.seen();
+        let mut seen = self.seen();
+        if let Some(holds) = self.tasks_seen() {
+            let name = "task_ends_as_action_does";
+            seen.checked.insert(name);
+            seen.broken = seen.broken.or((!holds).then_some(name));
+        }
+        let (tasks, paced) = self.tasks_state();
+        seen.state["tasks"] = tasks;
+        seen.state["paced"] = paced;
         self.lost = seen.lost;
         println!(
             "{}",
@@ -366,6 +388,9 @@ impl Sim {
 
     /// One event, chosen from the seed.
     fn step(&mut self) -> String {
+        if self.rng.below(3) == 0 {
+            return self.task_step();
+        }
         let i = self.rng.below(RUNNERS as u64) as usize;
         match self.rng.below(100) {
             0..10 if self.orders.len() < MAX_ORDERS => self.place(),
@@ -490,21 +515,34 @@ impl Sim {
         for i in 0..RUNNERS {
             self.runners[i] = self.runner();
         }
+        self.hire();
     }
 
     /// A step of settling: rounds of the clock moving past every lease,
-    /// then every runner's tick to its end, a step at a time.
+    /// then every runner's tick to its end and a task for each worker, a
+    /// step at a time.
     fn settle_step(&mut self) -> String {
         let Some(&i) = self.round.first() else {
             self.clock.advance(61_000);
-            self.round = (0..RUNNERS).collect();
+            self.round = (0..RUNNERS + tasks::WORKERS).collect();
             return "settle: clock +61000ms".into();
         };
+        if let Some(worker) = i.checked_sub(RUNNERS) {
+            let (event, over) = self.settle_work(worker);
+            if over {
+                self.round.remove(0);
+            }
+            return event;
+        }
         let event = self.tick(i);
         if self.runners[i].tick.is_none() || event.ends_with(" waits") {
             self.round.remove(0);
         }
         event
+    }
+
+    fn all_finished(&self) -> bool {
+        self.orders.iter().all(|o| self.finished(o)) && self.tasks_finished()
     }
 
     fn finished(&self, o: &Order) -> bool {

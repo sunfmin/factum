@@ -36,8 +36,9 @@ truefit contract
 # The seeded simulation of the engine (truefit.toml): kept failing seeds
 # first, then 100 new ones, ~35s. A seed that fails is kept in .truefit/seeds/.
 truefit sim
-# The model of exactly-once and unknown (models/ExactlyOnce.tla), checked by
-# TLC within its bounds (~2s), and the simulation's runs as its traces:
-# seeds 1-10 and every kept seed (~25s).
+# The models of exactly-once and unknown (models/ExactlyOnce.tla) and of
+# tasks (models/Tasks.tla), checked by TLC within their bounds (~15s), and
+# the simulation's runs as traces of both: seeds 1-10 and every kept seed
+# (~45s).
 truefit model
 models/traces.sh

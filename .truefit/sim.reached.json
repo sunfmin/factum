@@ -2,35 +2,39 @@
   "date": "2026-12-23",
   "reached": {
     "charged_once": {
-      "seed": "4039304117",
+      "seed": "3143902305",
       "seeds": 100
     },
     "failed_never_done": {
-      "seed": "3221528275",
-      "seeds": 10
+      "seed": "2789253009",
+      "seeds": 4
     },
     "lost_answer_at_most_once_ends_unknown": {
-      "seed": "920174153",
-      "seeds": 99
+      "seed": "3143902305",
+      "seeds": 96
     },
     "no_call_after_takeover": {
-      "seed": "4039304117",
+      "seed": "3143902305",
       "seeds": 100
     },
     "nothing_lost": {
-      "seed": "4039304117",
+      "seed": "3143902305",
       "seeds": 100
     },
     "paid_once": {
-      "seed": "4039304117",
+      "seed": "3143902305",
       "seeds": 100
     },
     "printed_at_most_once": {
-      "seed": "4039304117",
-      "seeds": 97
+      "seed": "3143902305",
+      "seeds": 98
+    },
+    "task_ends_as_action_does": {
+      "seed": "3143902305",
+      "seeds": 100
     },
     "unknown_never_done": {
-      "seed": "4039304117",
+      "seed": "3143902305",
       "seeds": 100
     }
   },
