@@ -251,10 +251,10 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         error: "failed".into(),
     };
     store.reset_projection("notes", 1, "[]", &[]).await.unwrap();
+    let built = store.checkpoint("notes").await.unwrap().unwrap();
     let batch = Batch {
         projection: "notes".into(),
-        version: 1,
-        from: Position::default(),
+        from: built.clone(),
         to: Position(1, 0),
         ops: vec![],
         dead: vec![dead.clone()],
@@ -292,7 +292,7 @@ async fn compaction_keeps_every_event_and_the_current_state_and_shrinks_the_file
         assert!(deliver(handle, 999).await.is_empty(), "tokyo is paced");
         assert_eq!(handle.snapshot(&s).await.unwrap(), Some(snapshot.clone()));
         assert_eq!(
-            handle.dead_letters("notes").await.unwrap(),
+            handle.dead_letters("notes", &built).await.unwrap(),
             vec![dead.clone()]
         );
     }

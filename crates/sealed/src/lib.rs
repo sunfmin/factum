@@ -20,7 +20,7 @@ use factum_core::{
 };
 use factum_store::{
     Answer, Batch, Checkpoint, Claim, DeadLetter, Result, Snapshot, Store, Unit, apply_op,
-    check_batch, check_unit, claim_row, op_target, read_answer, release_row, wake_row,
+    check_batch, check_read, check_unit, claim_row, op_target, read_answer, release_row, wake_row,
 };
 
 use crate::file::{Sealed, Tx};
@@ -53,6 +53,19 @@ impl SealedStore {
 
     fn read<T>(&self, f: impl FnOnce(&State) -> T) -> Result<T> {
         self.handle().read(f)
+    }
+
+    /// Reads `projection` as built as `at`.
+    fn read_as<T>(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        f: impl FnOnce(&State) -> T,
+    ) -> Result<T> {
+        self.read(|s| {
+            let now = s.projections.get(projection).map(|b| &b.checkpoint);
+            check_read(projection, now, at).map(|()| f(s))
+        })?
     }
 
     fn write<T>(&self, f: impl FnOnce(&mut Tx) -> Result<T>) -> Result<T> {
@@ -269,7 +282,7 @@ impl Store for SealedStore {
             let dead = s.dead.get(p).map_or(&[][..], Vec::as_slice);
             check_batch(
                 &batch,
-                built.map(|b| (b.checkpoint.version, b.checkpoint.position)),
+                built.map(|b| &b.checkpoint),
                 |e| Ok(dead.iter().any(|d| d.event == e)),
                 |table| Ok(declared.iter().any(|d| d == table)),
             )?;
@@ -306,21 +319,41 @@ impl Store for SealedStore {
         })
     }
 
-    async fn query(&self, projection: &str, query: &Query) -> Result<Vec<(String, Value)>> {
-        let rows = self.rows(projection, &query.table).await?;
+    async fn query(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        query: &Query,
+    ) -> Result<Vec<(String, Value)>> {
+        let rows = self.rows(projection, at, &query.table).await?;
         Ok(factum_core::answer(rows, query))
     }
 
-    async fn rows(&self, projection: &str, table: &str) -> Result<Vec<(String, Value)>> {
-        self.read(|s| factum_store::table_rows(&s.rows, projection, table))
+    async fn rows(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+    ) -> Result<Vec<(String, Value)>> {
+        self.read_as(projection, at, |s| {
+            factum_store::table_rows(&s.rows, projection, table)
+        })
     }
 
-    async fn row(&self, projection: &str, table: &str, key: &str) -> Result<Option<Value>> {
+    async fn row(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+        key: &str,
+    ) -> Result<Option<Value>> {
         let k = (projection.to_string(), table.to_string(), key.to_string());
-        self.read(|s| s.rows.get(&k).cloned())
+        self.read_as(projection, at, |s| s.rows.get(&k).cloned())
     }
 
-    async fn dead_letters(&self, projection: &str) -> Result<Vec<DeadLetter>> {
-        self.read(|s| s.dead.get(projection).cloned().unwrap_or_default())
+    async fn dead_letters(&self, projection: &str, at: &Checkpoint) -> Result<Vec<DeadLetter>> {
+        self.read_as(projection, at, |s| {
+            s.dead.get(projection).cloned().unwrap_or_default()
+        })
     }
 }

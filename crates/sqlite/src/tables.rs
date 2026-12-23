@@ -55,17 +55,10 @@ pub(crate) fn reset(
 /// new dead letters, and its checkpoint moved to where it ends.
 pub(crate) fn apply(tx: &Transaction, batch: &Batch) -> Result<()> {
     let projection = &batch.projection;
-    let at: Option<(i64, i64)> = tx
-        .query_row(
-            "SELECT version, position FROM checkpoints WHERE projection = ?1",
-            [projection],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(backend)?;
+    let at = checkpoint(tx, projection)?;
     check_batch(
         batch,
-        at.map(|(v, p)| (v as u32, Position(0, p as u64))),
+        at.as_ref(),
         |e| {
             tx.query_row(
                 "SELECT 1 FROM dead_letters WHERE projection = ?1 AND event = ?2",

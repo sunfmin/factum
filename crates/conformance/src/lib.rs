@@ -208,6 +208,7 @@ macro_rules! suite {
             two_projectors_apply_each_event_once,
             a_projection_that_stops_holds_until_rebuilt,
             a_read_never_serves_rows_another_version_built,
+            a_projection_rebuilt_under_a_read_is_not_served,
             a_rolled_back_version_rebuilds_a_projection_on_purpose,
             old_events_are_read_in_their_current_shape,
             no_write_changes_an_event_in_the_log,

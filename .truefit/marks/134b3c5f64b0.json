@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The simulation tries many orders of the code; a model tries every order of the design; the traces tie the two.",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:38",
+  "why": "a description of what the simulation, the models and the gate do, as its earlier wording was marked: it promises nothing a check could break"
+}

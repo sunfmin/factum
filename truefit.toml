@@ -123,7 +123,7 @@ name = "taken-over-after-last-attempt-ends-unknown"
 says = "taken over after the last, it ends `Unknown`, as an at-most-once one does, since that attempt may have done the work; it ends `Failed` only when its last attempt answered an error"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:11"
 check = ["test a_call_whose_lease_runs_out_on_every_attempt_ends_unknown, a_call_that_fails_for_now_is_tried_again_then_given_up"]
-why = "the scenarios run out each lease by hand; across orders the simulation and the model keep it as unknown_never_done and failed_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+why = "the scenarios run out each lease by hand; across orders the simulation and the model keep it as unknown_never_done and failed_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18)"
 
 [[promise]]
 name = "no-call-after-takeover"
@@ -236,7 +236,7 @@ check = ["test two_projectors_apply_each_event_once, every_store_refuses_rows_of
 [[promise]]
 name = "undecodable-row-is-an-error"
 says = "A row a store cannot decode is an error, never a guessed value."
-source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:18"
+source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:22"
 check = ["test a_work_row_that_does_not_decode_is_a_fault"]
 
 [[promise]]
@@ -249,37 +249,37 @@ why = "the store's file format is tested beside the store (docs/adr/0012-data-wr
 [[promise]]
 name = "charged_once"
 says = "no order is charged twice"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "paid_once"
 says = "no order is charged twice or paid twice"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "printed_at_most_once"
 says = "an at-most-once call is made at most once"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "unknown_never_done"
 says = "no step is recorded done whose call was not made"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "failed_never_done"
 says = "nor failed whose call was made"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "nothing_lost"
 says = "every unfinished process keeps a work row"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
@@ -306,8 +306,9 @@ check = ["test a_read_never_serves_rows_another_version_built"]
 name = "a-read-answers-other-code-unbuilt"
 says = "every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by older code as not yet built."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
-why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
+check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried, a_projection_rebuilt_under_a_read_is_not_served"]
+why_forever = true
+why = "a read is one store transaction, alone under the store's lock or on one snapshot of the file: it checks that the projection is built as the engine judged it, and reads, in the same step, so no order of programs comes between; the scenario lines up a rebuild after the engine judged it"
 
 [[promise]]
 name = "no-rows-of-another-version"
