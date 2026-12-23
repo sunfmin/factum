@@ -1,7 +1,7 @@
 {
-  "commit": "0e7a070c4165e5d2f82d22107551a6071465991e",
+  "commit": "7dc295600d808e5de53c86bfe00b06149e7fa516",
   "date": "2026-12-23",
-  "inputs": "5b3a705585dfa01692750ecf6da5ced4152720def3a7584030ed72a205850b98",
+  "inputs": "53bcd1085aa33721619143ac5a9b1d6e01ddba47bdafa02b5728094b600f0cce",
   "result": "passes",
   "traces": {
     "accept": [
@@ -42,6 +42,12 @@
         "file": ".truefit/traces/exactly-once/reject/paid_twice.jsonl",
         "result": "disallowed",
         "step": 10
+      },
+      {
+        "breaks": "no_call_after_takeover",
+        "file": ".truefit/traces/exactly-once/reject/print_after_takeover.jsonl",
+        "result": "disallowed",
+        "step": 7
       },
       {
         "breaks": "printed_at_most_once",

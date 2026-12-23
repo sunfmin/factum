@@ -261,6 +261,13 @@ lost_answer_at_most_once_ends_unknown ==
     [][\A o \in O :
          LET ended == orders'[o].receipt.steps.print IN
          P(o, "receipt").action.taken_over /\ ended # "" => ended = "unknown"]_vars
+\* A call is made only under its row's lease: by no attempt whose lease was
+\* taken over, so by none once another holder recorded the step.
+no_call_after_takeover ==
+    [][/\ \A c \in calls' \ calls : c.phase = "answered" => Current(c)
+       /\ \A o \in O :
+            /\ orders'[o].charged > orders[o].charged => P(o, "checkout").action.held
+            /\ orders'[o].printed > orders[o].printed => P(o, "receipt").action.held]_vars
 \* No step is recorded done whose call was not made.
 unknown_never_done ==
     \A o \in O : /\ P(o, "checkout").steps.charge = "ok" => orders[o].charged = 1

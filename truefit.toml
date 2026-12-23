@@ -42,6 +42,7 @@ covers = [
   { action = "paid_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "printed_at_most_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "lost_answer_at_most_once_ends_unknown", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
+  { action = "no_call_after_takeover", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "unknown_never_done", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "failed_never_done", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "nothing_lost", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
@@ -95,8 +96,7 @@ why = "the scenarios run out each lease by hand; across orders the simulation an
 name = "no-call-after-takeover"
 says = "a runner whose lease was taken over (an earlier call of its tick outlived the timeout) does not make it, so no call lands after another holder recorded the step"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:12"
-check = ["test a_call_whose_lease_was_taken_over_is_not_made"]
-why = "the scenario lines the takeover up by hand; across orders the simulation and the model keep it as charged_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+check = ["test a_call_whose_lease_was_taken_over_is_not_made", "sim", "model exactly-once"]
 
 [[promise]]
 name = "task-heartbeat-within-timeout"

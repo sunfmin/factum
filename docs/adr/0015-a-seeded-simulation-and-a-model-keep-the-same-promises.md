@@ -14,7 +14,7 @@ another system answering at once, "try later" (never for a key it already
 did: it answers that again), late (after a takeover answered too) or
 never.
 
-After every step it checks that no order is charged twice or paid twice, an at-most-once call is made at most once and, its answer lost, ends `Unknown`, no step is recorded done whose call was not made nor failed whose call was made, and every unfinished process keeps a work row; after settling, every process has finished.
+After every step it checks that no order is charged twice or paid twice, an at-most-once call is made at most once and, its answer lost, ends `Unknown`, no call is made by a runner whose lease was taken over, no step is recorded done whose call was not made nor failed whose call was made, and every unfinished process keeps a work row; after settling, every process has finished.
 
 A seed reruns step for step; a failing one is kept in truefit's seeds, under .truefit/seeds.
 

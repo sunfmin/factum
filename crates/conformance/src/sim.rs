@@ -92,6 +92,8 @@ struct Outside {
     charged: BTreeMap<Uuid, BTreeSet<Uuid>>,
     printed: BTreeMap<Uuid, u32>,
     held: Vec<Arc<Mutex<Held>>>,
+    /// The call this step made: its action row's id.
+    called: Option<Uuid>,
 }
 
 type Shared = Arc<Mutex<Outside>>;
@@ -118,6 +120,7 @@ static STEP: AtomicU64 = AtomicU64::new(0);
 
 fn call(outside: &Shared, action: &str, key: Uuid, params: &Value) -> BoxFuture<ActionAnswer> {
     let mut o = outside.lock().unwrap();
+    o.called = Some(key);
     let mode = if o.calm { 0 } else { o.rng.below(10) };
     // A key it charged before answers that charge, never "try later": the
     // payment system keeps each key's answer, as an at-least-once call needs.
@@ -239,6 +242,8 @@ struct Sim {
     /// Each order's receipt row as the step before left it: whether its
     /// print was taken over from a lease that ran out.
     lost: Vec<bool>,
+    /// The runner this step drove.
+    driven: String,
 }
 
 impl Sim {
@@ -250,6 +255,7 @@ impl Sim {
             charged: BTreeMap::new(),
             printed: BTreeMap::new(),
             held: Vec::new(),
+            called: None,
         }));
         let (pay, find, print) = (outside.clone(), outside.clone(), outside.clone());
         let model = Arc::new(
@@ -287,6 +293,7 @@ impl Sim {
             orders: Vec::new(),
             round: Vec::new(),
             lost: Vec::new(),
+            driven: String::new(),
         };
         for _ in 0..RUNNERS {
             let r = sim.runner();
@@ -453,6 +460,7 @@ impl Sim {
             r.tick = Some(Box::pin(async move { engine.tick().await }));
         }
         let r = &mut self.runners[i];
+        self.driven.clone_from(&r.holder);
         let fut = r.tick.as_mut().expect("a tick to drive");
         let Some(result) = drive(fut) else {
             // A step, or a call whose answer is held, which is a step too.
@@ -509,7 +517,7 @@ impl Sim {
 
     /// The state the invariants read, and the first invariant broken.
     fn seen(&self) -> Seen {
-        let outside = self.outside.lock().unwrap();
+        let mut outside = self.outside.lock().unwrap();
         let mut broken = None;
         let mut checked = BTreeSet::new();
         let (mut orders, mut lost) = (Vec::new(), Vec::new());
@@ -564,6 +572,16 @@ impl Sim {
                 "checkout": checkout.state,
                 "receipt": receipt.state,
             }));
+        }
+        // A call leaves its row as it was, so the row shows whose lease it
+        // was made under.
+        if let Some(key) = outside.called.take() {
+            let name = "no_call_after_takeover";
+            checked.insert(name);
+            let row = self.work(WorkKind::Action, key);
+            if row.and_then(|r| r.holder).as_ref() != Some(&self.driven) {
+                broken = broken.or(Some(name));
+            }
         }
         let runners: Vec<Value> = self
             .runners
