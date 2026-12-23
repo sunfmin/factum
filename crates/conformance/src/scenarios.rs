@@ -15,7 +15,7 @@ use factum_core::{
     Position, Recurring, Work, WorkChange, WorkKind, recurring_key, recurring_stream, schedule_key,
     start_key, step_key,
 };
-use factum_store::{AnswerResult, Append, Batch, StoreError, Unit};
+use factum_store::{AnswerResult, Append, Batch, Checkpoint, StoreError, Unit};
 use serde_json::json;
 
 use crate::domain::{
@@ -1379,6 +1379,42 @@ pub async fn a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace<B: Backen
     );
 }
 
+pub async fn a_pace_is_never_cut_short_by_an_end_decided_earlier<B: Backend>(b: &B) {
+    let w = World::new(b);
+    let (e, flaky) = w.flaky("a");
+    let mut deliveries = Vec::new();
+    for _ in 0..3 {
+        let p = id();
+        let to = json!({ "order": id(), "store": "tokyo" });
+        e.start("delivery", p, to, ann()).await.unwrap();
+        e.settle().await.unwrap();
+        deliveries.push(p);
+    }
+    e.claim_task("deliver", "w1", 10_000)
+        .await
+        .unwrap()
+        .unwrap();
+    w.advance(10_000);
+    // w2 takes the first over and ends it Unknown, as of now; before that
+    // is recorded, ten seconds pass and the second is cancelled.
+    let (other, clock) = (w.engine("b"), w.clock.clone());
+    let second = step_key(deliveries[1], "deliver");
+    flaky.race_on(
+        |u| records_step(u, "deliver"),
+        Box::pin(async move {
+            clock.advance(10_000);
+            other.cancel_task(second, ann()).await.unwrap();
+        }),
+    );
+    for wait in [9_999, 1] {
+        let early = e.claim_task("deliver", "w2", 10_000).await.unwrap();
+        assert!(early.is_none(), "the cancelled task's end paces tokyo");
+        w.advance(wait);
+    }
+    let third = e.claim_task("deliver", "w2", 10_000).await.unwrap();
+    assert_eq!(third.unwrap().process, Some(deliveries[2]));
+}
+
 pub async fn a_cancelled_task_ends_its_step_cancelled<B: Backend>(b: &B) {
     let w = World::new(b);
     let e = w.engine("a");
@@ -1963,6 +1999,77 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
     );
 }
 
+/// Another program rebuilds the projection after a read, or a retry, judged
+/// it current and before it reads or writes a row: a newer version, or the
+/// same version with other tables.
+pub async fn a_projection_rebuilt_under_a_read_is_not_served<B: Backend>(b: &B) {
+    for newer in [true, false] {
+        let rebuilt = || OrderList {
+            version: if newer { 2 } else { 1 },
+            with_customer: !newer,
+            ..OrderList::failing_on(13)
+        };
+        let world = || async {
+            let w = World::with_orders(b, OrderList::failing_on(13));
+            let (e, flaky) = w.flaky("a");
+            let o = place(&e, 500).await;
+            place(&e, 13).await;
+            e.settle().await.unwrap();
+            let other = w.engine_with(w.shop(rebuilt()), "b");
+            let rebuild: factum::BoxFuture<()> = Box::pin(async move {
+                other.settle().await.unwrap();
+            });
+            (w, e, flaky, o, rebuild)
+        };
+        fn none_read<T: Default + PartialEq + std::fmt::Debug>(
+            newer: bool,
+            read: Result<T, Error>,
+        ) {
+            if newer {
+                assert_eq!(refused(read), codes::NEWER_VERSION);
+            } else {
+                assert_eq!(read.unwrap(), T::default());
+            }
+        }
+        // Runs one read, the rebuild coming between, on a world of its own:
+        // it answers as of a projection other code built.
+        macro_rules! reads_none {
+            (|$e:ident, $o:ident| $read:expr) => {{
+                let (_w, $e, flaky, $o, rebuild) = world().await;
+                flaky.race_on_read(rebuild);
+                none_read(newer, $read.await);
+            }};
+        }
+        reads_none!(|e, _o| e.rows("orders", "orders"));
+        reads_none!(|e, o| e.row("orders", "orders", &o.to_string()));
+        reads_none!(|e, _o| e.query("orders", &Query::table("orders")));
+        reads_none!(|e, _o| e.dead_letters("orders"));
+
+        // A retry by code that would project it, raced before it reads the
+        // dead letter and before it writes its batch.
+        for reading in [true, false] {
+            let (w, e, _, _, rebuild) = world().await;
+            let dead = e.dead_letters("orders").await.unwrap()[0].event;
+            let (fixed, flaky) = w.flaky_with(w.shop(OrderList::default()), "fixed");
+            if reading {
+                flaky.race_on_read(rebuild);
+            } else {
+                flaky.race_on_batch("orders", rebuild);
+            }
+            let retried = refused(fixed.retry_dead_letter("orders", dead).await);
+            let refusal = if newer {
+                codes::NEWER_VERSION
+            } else {
+                codes::UNKNOWN
+            };
+            assert_eq!(retried, refusal);
+            let other = w.engine_with(w.shop(rebuilt()), "c");
+            assert_eq!(listed(&other).await.len(), 1, "nothing written to its rows");
+            assert_eq!(other.dead_letters("orders").await.unwrap().len(), 1);
+        }
+    }
+}
+
 pub async fn a_rolled_back_version_rebuilds_a_projection_on_purpose<B: Backend>(b: &B) {
     let w = World::new(b);
     let new = w.engine_with(w.shop(OrderList::at_version(2)), "new");
@@ -2271,8 +2378,7 @@ pub async fn every_store_refuses_rows_of_an_undeclared_table<B: Backend>(b: &B) 
     };
     let batch = Batch {
         projection: "orders".into(),
-        version: at.version,
-        from: at.position,
+        from: at.clone(),
         to: at.position,
         ops: vec![put("orders"), put("strays")],
         dead: Vec::new(),
@@ -2292,7 +2398,7 @@ pub async fn every_store_refuses_rows_of_an_undeclared_table<B: Backend>(b: &B) 
         "all or none"
     );
     assert_eq!(
-        e.store().rows("orders", "strays").await.unwrap(),
+        e.store().rows("orders", &at, "strays").await.unwrap(),
         Vec::new()
     );
 }
@@ -2311,10 +2417,15 @@ pub async fn rows_stay_apart_under_names_that_prefix_each_other<B: Backend>(b: &
         key: k.into(),
         row: json!({ "at": format!("{p}/{t}/{k}") }),
     };
+    let built = |version| Checkpoint {
+        version,
+        schema: String::new(),
+        position: Default::default(),
+        stopped: false,
+    };
     let fill = |p: &'static str| Batch {
         projection: p.into(),
-        version: 1,
-        from: Default::default(),
+        from: built(1),
         to: Default::default(),
         ops: (tables.iter())
             .flat_map(|t| ["b", "a", "a2"].map(|k| put(p, t, k)))
@@ -2334,9 +2445,17 @@ pub async fn rows_stay_apart_under_names_that_prefix_each_other<B: Backend>(b: &
     };
     for p in names {
         for t in tables {
-            assert_eq!(store.rows(p, t).await.unwrap(), want(p, t), "{p}/{t}");
+            assert_eq!(
+                store.rows(p, &built(1), t).await.unwrap(),
+                want(p, t),
+                "{p}/{t}"
+            );
             let all = Query::table(t);
-            assert_eq!(store.query(p, &all).await.unwrap(), want(p, t), "{p}/{t}");
+            assert_eq!(
+                store.query(p, &built(1), &all).await.unwrap(),
+                want(p, t),
+                "{p}/{t}"
+            );
         }
     }
 
@@ -2344,8 +2463,16 @@ pub async fn rows_stay_apart_under_names_that_prefix_each_other<B: Backend>(b: &
     let again = b.reopen(store);
     for s in [store, &again] {
         for t in tables {
-            assert_eq!(s.rows("p", t).await.unwrap(), Vec::new(), "p/{t} dropped");
-            assert_eq!(s.rows("p2", t).await.unwrap(), want("p2", t), "p2/{t} kept");
+            assert_eq!(
+                s.rows("p", &built(2), t).await.unwrap(),
+                Vec::new(),
+                "p/{t} dropped"
+            );
+            assert_eq!(
+                s.rows("p2", &built(1), t).await.unwrap(),
+                want("p2", t),
+                "p2/{t} kept"
+            );
         }
     }
 }
@@ -2378,8 +2505,7 @@ pub async fn every_store_says_what_it_refused<B: Backend>(b: &B) {
     let at = e.store().checkpoint("orders").await.unwrap().unwrap();
     let batch = |table: &str, resolved: Vec<Uuid>| Batch {
         projection: "orders".into(),
-        version: at.version,
-        from: at.position,
+        from: at.clone(),
         to: at.position,
         ops: vec![factum::RowOp::Delete {
             table: table.into(),

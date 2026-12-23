@@ -25,7 +25,7 @@ use factum_core::{
 };
 use factum_store::{
     Answer, Batch, Checkpoint, Claim, DeadLetter, Result, Snapshot, Store, StoreError, Unit,
-    check_unit, read_answer,
+    check_read, check_unit, read_answer,
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
@@ -96,6 +96,24 @@ impl SqliteStore {
             tx.commit().map_err(backend)?;
             schema::give_back(conn);
             Ok(out)
+        })
+        .await
+    }
+
+    /// Runs `f` on `projection` in one transaction, so on one state of the
+    /// file, if it is built as `at`.
+    async fn read<T: Send + 'static>(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        f: impl FnOnce(&Connection, &str) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let (projection, at) = (projection.to_string(), at.clone());
+        self.run(move |conn| {
+            let tx = conn.transaction().map_err(backend)?;
+            let now = tables::checkpoint(&tx, &projection)?;
+            check_read(&projection, now.as_ref(), &at)?;
+            f(&tx, &projection)
         })
         .await
     }
@@ -290,27 +308,41 @@ impl Store for SqliteStore {
         self.write(move |tx| tables::apply(tx, &batch)).await
     }
 
-    async fn query(&self, projection: &str, query: &Query) -> Result<Vec<(String, Value)>> {
-        let (projection, query) = (projection.to_string(), query.clone());
-        self.run(move |c| tables::query(c, &projection, &query))
+    async fn query(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        query: &Query,
+    ) -> Result<Vec<(String, Value)>> {
+        let query = query.clone();
+        self.read(projection, at, move |tx, p| tables::query(tx, p, &query))
             .await
     }
 
-    async fn rows(&self, projection: &str, table: &str) -> Result<Vec<(String, Value)>> {
-        let (projection, table) = (projection.to_string(), table.to_string());
-        self.run(move |c| tables::query(c, &projection, &Query::table(&table)))
-            .await
+    async fn rows(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+    ) -> Result<Vec<(String, Value)>> {
+        self.query(projection, at, &Query::table(table)).await
     }
 
-    async fn row(&self, projection: &str, table: &str, key: &str) -> Result<Option<Value>> {
-        let (projection, table, key) = (projection.to_string(), table.to_string(), key.to_string());
-        self.run(move |c| tables::row(c, &projection, &table, &key))
-            .await
+    async fn row(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+        key: &str,
+    ) -> Result<Option<Value>> {
+        let (table, key) = (table.to_string(), key.to_string());
+        self.read(projection, at, move |tx, p| {
+            tables::row(tx, p, &table, &key)
+        })
+        .await
     }
 
-    async fn dead_letters(&self, projection: &str) -> Result<Vec<DeadLetter>> {
-        let projection = projection.to_string();
-        self.run(move |c| tables::dead_letters(c, &projection))
-            .await
+    async fn dead_letters(&self, projection: &str, at: &Checkpoint) -> Result<Vec<DeadLetter>> {
+        self.read(projection, at, tables::dead_letters).await
     }
 }

@@ -70,6 +70,7 @@ pub struct Flaky<S> {
     race: Mutex<Option<(Matches, BoxFuture<()>)>>,
     lose: Mutex<Option<Matches>>,
     batch_race: Mutex<Option<(String, BoxFuture<()>)>>,
+    read_race: Mutex<Option<BoxFuture<()>>>,
     lost: Mutex<bool>,
     pause: Option<Pause>,
 }
@@ -84,6 +85,7 @@ impl<S: Store> Flaky<S> {
             race: Mutex::new(None),
             lose: Mutex::new(None),
             batch_race: Mutex::new(None),
+            read_race: Mutex::new(None),
             lost: Mutex::new(false),
             pause: None,
         }
@@ -109,6 +111,19 @@ impl<S: Store> Flaky<S> {
     /// completion, as another projector that got there first.
     pub fn race_on_batch(&self, projection: &str, writer: BoxFuture<()>) {
         *self.batch_race.lock().unwrap() = Some((projection.to_string(), writer));
+    }
+
+    /// Before the next read of a projection's rows or dead letters, `writer`
+    /// runs to completion, as another program that rebuilt it meanwhile.
+    pub fn race_on_read(&self, writer: BoxFuture<()>) {
+        *self.read_race.lock().unwrap() = Some(writer);
+    }
+
+    async fn raced(&self) {
+        let writer = self.read_race.lock().unwrap().take();
+        if let Some(writer) = writer {
+            writer.await;
+        }
     }
 
     /// From now on, every stream reads as holding no events, as if the
@@ -330,9 +345,15 @@ impl<S: Store> Store for Flaky<S> {
             .reset_projection(projection, version, schema, tables)
             .await
     }
-    async fn query(&self, projection: &str, query: &Query) -> Result<Vec<(String, Value)>> {
+    async fn query(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        query: &Query,
+    ) -> Result<Vec<(String, Value)>> {
         self.cue(Call::Query)?;
-        self.inner.query(projection, query).await
+        self.raced().await;
+        self.inner.query(projection, at, query).await
     }
     async fn apply_projection(&self, batch: Batch) -> Result<()> {
         self.cue(Call::ApplyProjection)?;
@@ -349,16 +370,30 @@ impl<S: Store> Store for Flaky<S> {
         }
         self.inner.apply_projection(batch).await
     }
-    async fn rows(&self, projection: &str, table: &str) -> Result<Vec<(String, Value)>> {
+    async fn rows(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+    ) -> Result<Vec<(String, Value)>> {
         self.cue(Call::Rows)?;
-        self.inner.rows(projection, table).await
+        self.raced().await;
+        self.inner.rows(projection, at, table).await
     }
-    async fn row(&self, projection: &str, table: &str, key: &str) -> Result<Option<Value>> {
+    async fn row(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+        key: &str,
+    ) -> Result<Option<Value>> {
         self.cue(Call::Row)?;
-        self.inner.row(projection, table, key).await
+        self.raced().await;
+        self.inner.row(projection, at, table, key).await
     }
-    async fn dead_letters(&self, projection: &str) -> Result<Vec<DeadLetter>> {
+    async fn dead_letters(&self, projection: &str, at: &Checkpoint) -> Result<Vec<DeadLetter>> {
         self.cue(Call::DeadLetters)?;
-        self.inner.dead_letters(projection).await
+        self.raced().await;
+        self.inner.dead_letters(projection, at).await
     }
 }

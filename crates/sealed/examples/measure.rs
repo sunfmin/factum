@@ -127,6 +127,7 @@ async fn rows(store: &SealedStore) {
     let names: Vec<String> = (0..100).map(|t| format!("t{t}")).collect();
     let tables: Vec<Table> = names.iter().map(|n| Table::new(n, &[])).collect();
     store.reset_projection("p", 1, "", &tables).await.unwrap();
+    let at = store.checkpoint("p").await.unwrap().unwrap();
     for name in &names {
         let ops = (0..1000)
             .map(|k| RowOp::Put {
@@ -137,8 +138,7 @@ async fn rows(store: &SealedStore) {
             .collect();
         let batch = Batch {
             projection: "p".into(),
-            version: 1,
-            from: Position::default(),
+            from: at.clone(),
             to: Position::default(),
             ops,
             dead: Vec::new(),
@@ -150,7 +150,7 @@ async fn rows(store: &SealedStore) {
     let mut reads = Vec::new();
     for _ in 0..100 {
         let t = Clock::now();
-        let rows = store.rows("p", "t50").await.unwrap();
+        let rows = store.rows("p", &at, "t50").await.unwrap();
         reads.push(t.elapsed());
         assert_eq!(rows.len(), 1000);
     }

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "From one seed: orders placed, tasks queued and cancelled, three workers claiming them and reporting them done, failed or never, ticks of three runners interleaved store write by store write (a runner's step is one commit, one claim that took rows, or one call to another system), clock moves, a runner stopping between any two store calls of a tick, a store write failing, and calls to another system answering at once, \"try later\" (never for a key it already did: it answers that again), late (after a takeover answered too) or never.",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:9",
+  "why": "a description of what the simulation, the models and the gate do, as its earlier wording was marked: it promises nothing a check could break"
+}

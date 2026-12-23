@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Each of the simulation's steps prints the state the models have, so a run is checked as a behaviour of each (`truefit model --trace`; `models/traces.sh`, in the gate, does seeds 1-10 and every kept seed): a run a model does not allow names the step where the code and the design part.",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:30",
+  "why": "a description of what the simulation, the models and the gate do, as its earlier wording was marked: it promises nothing a check could break"
+}

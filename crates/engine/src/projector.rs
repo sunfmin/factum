@@ -155,19 +155,38 @@ impl<S: Store> Engine<S> {
         Ok(())
     }
 
-    /// The projection `name`, if current, and the declared table `table`.
-    /// Refused `invalid_query` if it declares no such table.
-    async fn readable(&self, name: &str, table: &str) -> Result<(Table, bool), Error> {
-        let p = self.projection(name)?;
-        let tables = p.tables();
-        let Some(t) = tables.iter().find(|t| t.name == table).cloned() else {
-            return Err(rejected(
-                codes::INVALID_QUERY,
-                format!("{name} has no table {table}"),
-            ));
-        };
-        let current = self.current(name, p.version(), &tables).await?.is_some();
-        Ok((t, current))
+    /// The declared table `table` of the projection `name`. Refused
+    /// `invalid_query` if it declares no such table.
+    fn table(&self, name: &str, table: &str) -> Result<Table, Error> {
+        let tables = self.projection(name)?.tables();
+        tables
+            .into_iter()
+            .find(|t| t.name == table)
+            .ok_or_else(|| rejected(codes::INVALID_QUERY, format!("{name} has no table {table}")))
+    }
+
+    /// What `read` answers of what keeps the checkpoint `name`, given the
+    /// checkpoint judged current; nothing if it is not current. Rebuilt
+    /// between the two, it is judged again.
+    async fn read_current<T: Default, F>(
+        &self,
+        name: &str,
+        read: impl Fn(Checkpoint) -> F,
+    ) -> Result<T, Error>
+    where
+        F: Future<Output = factum_store::Result<T>>,
+    {
+        let k = self.keeper(name)?;
+        let mut races = Races::new();
+        loop {
+            let Some(at) = self.current(name, k.version(), &k.tables()).await? else {
+                return Ok(T::default());
+            };
+            match read(at).await {
+                Err(StoreError::Stale(_)) => races.lost(format!("reading {name}")).await?,
+                answer => return Ok(answer?),
+            }
+        }
     }
 
     /// The row ops `p` makes of `e`, in its current shape; a failure if it
@@ -243,8 +262,7 @@ impl<S: Store> Engine<S> {
     ) -> Result<bool, Error> {
         let batch = Batch {
             projection: k.name().into(),
-            version: k.version(),
-            from: at.position,
+            from: at.clone(),
             to: to.position,
             ops,
             dead,
@@ -338,7 +356,7 @@ impl<S: Store> Engine<S> {
         projection: &str,
         query: &Query,
     ) -> Result<Vec<(String, Value)>, Error> {
-        let (table, current) = self.readable(projection, &query.table).await?;
+        let table = self.table(projection, &query.table)?;
         if let Some(c) = query
             .columns()
             .find(|c| !table.columns.iter().any(|d| d == c))
@@ -348,20 +366,21 @@ impl<S: Store> Engine<S> {
                 format!("{} has no column {c}", query.table),
             ));
         }
-        if !current {
-            return Ok(Vec::new());
-        }
-        Ok(self.store.query(projection, query).await?)
+        self.read_current(projection, |at| async move {
+            self.store.query(projection, &at, query).await
+        })
+        .await
     }
 
     /// Every row of a projection's table, with its key. No rows if the
     /// projection is not yet built by the code running now; refused
     /// `newer_version` if a newer version built it, as every read is.
     pub async fn rows(&self, projection: &str, table: &str) -> Result<Vec<(String, Value)>, Error> {
-        if !self.readable(projection, table).await?.1 {
-            return Ok(Vec::new());
-        }
-        Ok(self.store.rows(projection, table).await?)
+        self.table(projection, table)?;
+        self.read_current(projection, |at| async move {
+            self.store.rows(projection, &at, table).await
+        })
+        .await
     }
 
     /// The row under `key`, if there is one; else as [`Engine::rows`].
@@ -371,24 +390,20 @@ impl<S: Store> Engine<S> {
         table: &str,
         key: &str,
     ) -> Result<Option<Value>, Error> {
-        if !self.readable(projection, table).await?.1 {
-            return Ok(None);
-        }
-        Ok(self.store.row(projection, table, key).await?)
+        self.table(projection, table)?;
+        self.read_current(projection, |at| async move {
+            self.store.row(projection, &at, table, key).await
+        })
+        .await
     }
 
     /// The events `projection` failed on; for [`DISPATCH`], the events the
     /// engine could not dispatch.
     pub async fn dead_letters(&self, projection: &str) -> Result<Vec<DeadLetter>, Error> {
-        let k = self.keeper(projection)?;
-        if self
-            .current(projection, k.version(), &k.tables())
-            .await?
-            .is_none()
-        {
-            return Ok(Vec::new());
-        }
-        Ok(self.store.dead_letters(projection).await?)
+        self.read_current(projection, |at| async move {
+            self.store.dead_letters(projection, &at).await
+        })
+        .await
     }
 
     /// Projects a dead letter's event again with the code running now. If
@@ -406,13 +421,16 @@ impl<S: Store> Engine<S> {
             let Some(at) = self.current(projection, k.version(), &tables).await? else {
                 return Err(no_dead_letter(projection, event));
             };
-            let Some(dead) = self
-                .store
-                .dead_letters(projection)
-                .await?
-                .into_iter()
-                .find(|d| d.event == event)
-            else {
+            let dead = match self.store.dead_letters(projection, &at).await {
+                Err(StoreError::Stale(_)) => {
+                    races
+                        .lost(format!("{projection}: retrying {event}"))
+                        .await?;
+                    continue;
+                }
+                dead => dead?,
+            };
+            let Some(dead) = dead.into_iter().find(|d| d.event == event) else {
                 return Err(no_dead_letter(projection, event));
             };
             let Some(e) = self

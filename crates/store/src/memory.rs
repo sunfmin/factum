@@ -5,13 +5,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use factum_core::{
-    Event, Instant, Position, Query, StreamId, Table, Uuid, Value, Version, Work, WorkChange,
-    WorkKind,
+    Event, Instant, Position, StreamId, Table, Uuid, Value, Version, Work, WorkChange, WorkKind,
 };
 
 use crate::{
     Answer, Batch, Checkpoint, Claim, DeadLetter, Result, Snapshot, Store, Unit, apply_op,
-    check_batch, check_unit, claim_row, op_target, read_answer, release_row, wake_row,
+    check_batch, check_read, check_unit, claim_row, op_target, read_answer, release_row, wake_row,
 };
 
 #[derive(Default)]
@@ -104,7 +103,8 @@ impl Inner {
                 key,
                 not_before,
             } => {
-                self.paces.insert((name, key), not_before);
+                let pace = self.paces.entry((name, key)).or_insert(not_before);
+                *pace = not_before.max(*pace);
             }
         }
     }
@@ -151,6 +151,17 @@ impl Inner {
 impl MemoryStore {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Locked for a read of `projection` as built as `at`.
+    fn lock_as(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+    ) -> Result<std::sync::MutexGuard<'_, Inner>> {
+        let inner = self.lock();
+        check_read(projection, inner.checkpoints.get(projection), at)?;
+        Ok(inner)
     }
 }
 
@@ -305,7 +316,7 @@ impl Store for MemoryStore {
         let declared = inner.tables.get(p).map_or(&[][..], Vec::as_slice);
         check_batch(
             &batch,
-            inner.checkpoints.get(p).map(|c| (c.version, c.position)),
+            inner.checkpoints.get(p),
             |e| {
                 Ok(inner
                     .dead
@@ -333,27 +344,30 @@ impl Store for MemoryStore {
         Ok(())
     }
 
-    async fn query(&self, projection: &str, query: &Query) -> Result<Vec<(String, Value)>> {
-        let rows = self.rows(projection, &query.table).await?;
-        Ok(factum_core::answer(rows, query))
+    async fn rows(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+    ) -> Result<Vec<(String, Value)>> {
+        let inner = self.lock_as(projection, at)?;
+        Ok(crate::table_rows(&inner.rows, projection, table))
     }
 
-    async fn rows(&self, projection: &str, table: &str) -> Result<Vec<(String, Value)>> {
-        Ok(crate::table_rows(&self.lock().rows, projection, table))
-    }
-
-    async fn row(&self, projection: &str, table: &str, key: &str) -> Result<Option<Value>> {
+    async fn row(
+        &self,
+        projection: &str,
+        at: &Checkpoint,
+        table: &str,
+        key: &str,
+    ) -> Result<Option<Value>> {
         let k = (projection.to_string(), table.to_string(), key.to_string());
-        Ok(self.lock().rows.get(&k).cloned())
+        Ok(self.lock_as(projection, at)?.rows.get(&k).cloned())
     }
 
-    async fn dead_letters(&self, projection: &str) -> Result<Vec<DeadLetter>> {
-        Ok(self
-            .lock()
-            .dead
-            .iter()
-            .filter(|d| d.projection == projection)
-            .cloned()
-            .collect())
+    async fn dead_letters(&self, projection: &str, at: &Checkpoint) -> Result<Vec<DeadLetter>> {
+        let inner = self.lock_as(projection, at)?;
+        let dead = inner.dead.iter().filter(|d| d.projection == projection);
+        Ok(dead.cloned().collect())
     }
 }

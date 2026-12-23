@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`truefit model` has TLC check them in the gate, every order within their bounds (one order; two tasks; attempts as declared).",
+  "source": "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:26",
+  "why": "a description of what the simulation, the models and the gate do, as its earlier wording was marked: it promises nothing a check could break"
+}

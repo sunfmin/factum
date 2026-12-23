@@ -86,7 +86,7 @@ pub struct State {
     keyed: HashMap<Uuid, Vec<usize>>,
     pub work: BTreeMap<(WorkKind, Uuid), Row>,
     pub work_seq: u64,
-    paces: HashMap<(String, String), Instant>,
+    pub paces: HashMap<(String, String), Instant>,
     pub snapshots: HashMap<StreamId, Snapshot>,
     pub projections: HashMap<String, Built>,
     pub rows: factum_store::Rows,

@@ -9,6 +9,10 @@
   where the batch began and every dead letter it removes is there,
   `Undeclared` if a row op names a table the projection was not built
   with.
+- `query`, `rows`, `row` and `dead_letters` take the checkpoint the engine
+  judged, and a batch the one it was made from: `Stale`, in the same
+  transaction, if other code (another version, or other tables) built the
+  projection since.
 - A checkpoint keeps the tables it was built with; `reset_projection`
   drops a projection's rows and dead letters and makes its declared tables
   anew.

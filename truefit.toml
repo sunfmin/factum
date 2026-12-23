@@ -1,5 +1,5 @@
 # truefit (`truefit --help`) runs factum's own seeded simulation of the
-# engine (crates/conformance/src/sim.rs) and keeps the seeds that fail.
+# engine (crates/conformance/src/sim.rs and sim/) and keeps the seeds that fail.
 
 [sim]
 run = ["cargo", "run", "-q", "-p", "factum-conformance", "--bin", "sim", "--"] # truefit appends the seed
@@ -8,14 +8,14 @@ seeds = 100
 # What factum promises for the work that outlives a command, checked by TLC
 # in every order within its bounds; the simulation's runs are its traces:
 # `cargo run -q -p factum-conformance --bin sim -- 7 > run.jsonl;
-# truefit model --trace run.jsonl`.
+# truefit model exactly-once --trace run.jsonl`.
 [[model]]
 name = "exactly-once"
 spec = "models/ExactlyOnce.tla"
 config = "models/ExactlyOnce.cfg"
 limit = 120
 
-commit = "bb0ca09cb2cd8f96d38bfa0cc5946821db41503a"
+commit = "61fc1d4725f9c571e221655ac1c5d0ee700ea317"
 covers = [
   { action = "Place", file = "crates/conformance/src/sim.rs", function = "Sim::place" },
   { action = "ClaimAdvance", file = "crates/engine/src/work.rs", function = "Engine::advance_due" },
@@ -41,6 +41,8 @@ covers = [
   { action = "charged_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "paid_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "printed_at_most_once", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
+  { action = "lost_answer_at_most_once_ends_unknown", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
+  { action = "no_call_after_takeover", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "unknown_never_done", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "failed_never_done", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
   { action = "nothing_lost", file = "crates/conformance/src/sim.rs", function = "Sim::seen" },
@@ -51,6 +53,39 @@ covers = [
 # TLC tries every value the model allows.
 [model.trace]
 orders = "r.state.orders"
+
+# What factum promises for the tasks workers pull: how one ends, and the
+# order and pace of an ordering key. The simulation's runs are its traces too:
+# `truefit model tasks --trace run.jsonl`.
+[[model]]
+name = "tasks"
+spec = "models/Tasks.tla"
+config = "models/Tasks.cfg"
+limit = 120
+
+commit = "61fc1d4725f9c571e221655ac1c5d0ee700ea317"
+covers = [
+  { action = "Queue", file = "crates/conformance/src/sim/tasks.rs", function = "Sim::queue" },
+  { action = "Put", file = "crates/core/src/work.rs", function = "effects" },
+  { action = "Claim", file = "crates/engine/src/work.rs", function = "Engine::claim_task" },
+  { action = "Claim", file = "crates/store/src/lib.rs", function = "claim_row" },
+  { action = "Claim", file = "crates/store/src/memory.rs", function = "Inner::claimable" },
+  { action = "End", file = "crates/engine/src/work.rs", function = "Engine::end_attempt, Engine::answer_step" },
+  { action = "End", file = "crates/store/src/memory.rs", function = "Inner::change" },
+  { action = "EndUnknown", file = "crates/core/src/model.rs", function = "RetryPolicy::on_claim" },
+  { action = "Hand", file = "crates/engine/src/work.rs", function = "Engine::claim_task" },
+  { action = "Done", file = "crates/engine/src/work.rs", function = "Engine::finish_task" },
+  { action = "Failed", file = "crates/engine/src/work.rs", function = "Engine::finish_task" },
+  { action = "Failed", file = "crates/core/src/model.rs", function = "RetryPolicy::after_failure" },
+  { action = "Refused", file = "crates/engine/src/work.rs", function = "Engine::held" },
+  { action = "Cancel", file = "crates/engine/src/work.rs", function = "Engine::cancel_task" },
+  { action = "task_ends_as_action_does", file = "crates/conformance/src/sim/tasks.rs", function = "Sim::tasks_seen, Sim::claimed_in_turn" },
+]
+
+# The claims workers hold and were not answered yet are left free.
+[model.trace]
+tasks = "r.state.tasks"
+paced = "{r.state.paced[i] : i \\in DOMAIN r.state.paced}"
 
 # What the ADRs promise, each tied to the cheapest check that breaks when
 # it does (`truefit promise`). A `test` check's names are scenarios of
@@ -81,22 +116,20 @@ check = ["test old_events_are_read_in_their_current_shape"]
 name = "lost-answer-at-most-once-ends-unknown"
 says = "Delivered at least once under the step's key, or **at most once**, in which case a call whose answer was lost ends `Unknown` for `next` to reconcile."
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:8"
-check = ["test a_call_whose_answer_was_lost_is_made_again_and_done_once, an_at_most_once_call_whose_answer_was_lost_ends_unknown"]
-why = "the scenarios line the lost answer up by hand; across orders the simulation and the model keep it as printed_at_most_once and unknown_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+check = ["test a_call_whose_answer_was_lost_is_made_again_and_done_once, an_at_most_once_call_whose_answer_was_lost_ends_unknown", "sim", "model exactly-once"]
 
 [[promise]]
 name = "taken-over-after-last-attempt-ends-unknown"
 says = "taken over after the last, it ends `Unknown`, as an at-most-once one does, since that attempt may have done the work; it ends `Failed` only when its last attempt answered an error"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:11"
 check = ["test a_call_whose_lease_runs_out_on_every_attempt_ends_unknown, a_call_that_fails_for_now_is_tried_again_then_given_up"]
-why = "the scenarios run out each lease by hand; across orders the simulation and the model keep it as unknown_never_done and failed_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+why = "the scenarios run out each lease by hand; across orders the simulation and the model keep it as unknown_never_done and failed_never_done (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18)"
 
 [[promise]]
 name = "no-call-after-takeover"
 says = "a runner whose lease was taken over (an earlier call of its tick outlived the timeout) does not make it, so no call lands after another holder recorded the step"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:12"
-check = ["test a_call_whose_lease_was_taken_over_is_not_made"]
-why = "the scenario lines the takeover up by hand; across orders the simulation and the model keep it as charged_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+check = ["test a_call_whose_lease_was_taken_over_is_not_made", "sim", "model exactly-once"]
 
 [[promise]]
 name = "task-heartbeat-within-timeout"
@@ -109,8 +142,7 @@ why = "the simulation and the model drive no tasks; the scenarios run workers' l
 name = "task-ends-as-action-does"
 says = "ends as an action does once they are spent (`Unknown` if the last attempt's lease ran out, `Failed` if it answered an error); may be done at most once; may be cancelled; may carry an **ordering key** (one at a time per key, in order, paced)"
 source = "docs/adr/0005-a-call-that-may-have-happened-ends-unknown.md:17"
-check = ["test a_failed_attempt_is_tried_again, an_at_most_once_task_whose_lease_ran_out_ends_unknown, a_cancelled_task_ends_its_step_cancelled, tasks_with_one_ordering_key_run_one_at_a_time_paced, a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace"]
-why = "the simulation and the model drive no tasks; the scenarios line up crashes and takeovers of workers with Flaky"
+check = ["test a_failed_attempt_is_tried_again, an_at_most_once_task_whose_lease_ran_out_ends_unknown, a_cancelled_task_ends_its_step_cancelled, tasks_with_one_ordering_key_run_one_at_a_time_paced, a_crash_between_a_tasks_answer_and_its_pace_loses_no_pace, a_pace_is_never_cut_short_by_an_end_decided_earlier", "sim", "model tasks"]
 
 [[promise]]
 name = "projection-reads-final-in-order"
@@ -184,14 +216,16 @@ name = "claim-takes-due-unleased-rows"
 says = "`claim(kind, names, now, holder, lease, limit)` — due rows no live lease holds, oldest due first; of rows sharing a name and ordering key only the first put, and not before its pace."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:19"
 check = ["test two_runners_take_each_step_once, a_runner_that_dies_loses_its_process_to_another, tasks_with_one_ordering_key_run_one_at_a_time_paced"]
-why = "which rows a claim takes is each store's one query, held to the scenarios on every store; across orders the simulation and the model keep what rests on it as charged_once and paid_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17), the model's Claimed being claim_row"
+why_forever = true
+why = "a claim is one store transaction, alone under the store's one lock (the in-memory store's mutex, SQLite's BEGIN IMMEDIATE, the sealed file's exclusive lock): it picks its rows from the rows and the now it is given, so no order of runners comes between the pick and the lease; what an order of claims leads to, the simulation and the models keep"
 
 [[promise]]
 name = "renew-only-a-live-lease"
 says = "— only a lease that has not run out; `work(kind, id)`; `work_named(kind, name)`."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:24"
-check = ["test a_result_whose_lease_ran_out_meanwhile_is_refused, a_retry_whose_lease_ran_out_meanwhile_changes_nothing"]
-why = "the scenarios run a lease out by hand on every store; across orders the simulation and the model keep what rests on it as charged_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17)"
+check = ["test a_result_whose_lease_ran_out_meanwhile_is_refused, a_retry_whose_lease_ran_out_meanwhile_changes_nothing, a_task_whose_lease_ran_out_is_taken_over"]
+why_forever = true
+why = "a renewal is one store transaction, alone under the store's one lock: it compares the row's lease and its end with the now it is given and moves the end in the same step, so no order of runners comes between; what rests on it across orders, the simulation and the model keep as no_call_after_takeover"
 
 [[promise]]
 name = "projection-batch-all-or-none"
@@ -202,7 +236,7 @@ check = ["test two_projectors_apply_each_event_once, every_store_refuses_rows_of
 [[promise]]
 name = "undecodable-row-is-an-error"
 says = "A row a store cannot decode is an error, never a guessed value."
-source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:18"
+source = "docs/adr/0011-the-store-contract-for-projections-and-snapshots.md:22"
 check = ["test a_work_row_that_does_not_decode_is_a_fault"]
 
 [[promise]]
@@ -215,37 +249,37 @@ why = "the store's file format is tested beside the store (docs/adr/0012-data-wr
 [[promise]]
 name = "charged_once"
 says = "no order is charged twice"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "paid_once"
 says = "no order is charged twice or paid twice"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "printed_at_most_once"
 says = "an at-most-once call is made at most once"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "unknown_never_done"
 says = "no step is recorded done whose call was not made"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "failed_never_done"
 says = "nor failed whose call was made"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
 name = "nothing_lost"
 says = "every unfinished process keeps a work row"
-source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17"
+source = "docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:18"
 check = ["sim", "model exactly-once"]
 
 [[promise]]
@@ -253,7 +287,8 @@ name = "a-writer-gives-up-after-1000-losses"
 says = "a writer that loses a race yields once before deciding again, up to 1000 times"
 source = "docs/adr/0017-async-on-no-particular-runtime.md:5"
 check = ["test a_writer_that_read_an_old_version_decides_again, a_writer_that_loses_every_race_gives_up, writers_in_parallel_keep_versions_unique"]
-why = "the bound is one loop's count: Flaky lines up a writer losing every race, and parallel writers race for real on every store"
+why_forever = true
+why = "the count is a local of the writer's own loop, which one task runs step by step and no other can reach: others can only make it lose, and the worst order, losing every race, is the one the scenario lines up"
 
 [[promise]]
 name = "queries-take-only-declared-columns"
@@ -271,15 +306,17 @@ check = ["test a_read_never_serves_rows_another_version_built"]
 name = "a-read-answers-other-code-unbuilt"
 says = "every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by older code as not yet built."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
-why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
+check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried, a_projection_rebuilt_under_a_read_is_not_served"]
+why_forever = true
+why = "a read is one store transaction, alone under the store's lock or on one snapshot of the file: it checks that the projection is built as the engine judged it, and reads, in the same step, so no order of programs comes between; the scenario lines up a rebuild after the engine judged it"
 
 [[promise]]
 name = "no-rows-of-another-version"
 says = "A read thus never serves, nor a retry writes to, rows another version made."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried"]
-why = "two versions of a projection meet only through the log and the loop's rebuild, both lined up by the scenario on every store; the simulation and the model have no projections"
+check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried, a_projection_rebuilt_under_a_read_is_not_served"]
+why_forever = true
+why = "a read and a retry's batch are each one store transaction that checks which code built the projection and reads or writes its rows in the same step, so no order of programs comes between; the scenario lines up a rebuild after the engine judged it, before each"
 
 [[promise]]
 name = "older-version-leaves-a-newer-projection"

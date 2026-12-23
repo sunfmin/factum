@@ -31,13 +31,15 @@ use serde_json::json;
 
 use crate::START;
 use crate::domain::{
-    CancelOrder, Checkout, CheckoutProcess, ExpireOrder, LIMIT, OrderRef, PayOrder, Place,
-    PlaceOrder, ReceiptProcess, charge_policy,
+    CancelOrder, Checkout, CheckoutProcess, DeliveryProcess, ExpireOrder, LIMIT, OrderRef,
+    PayOrder, Place, PlaceOrder, PrintProcess, ReceiptProcess, charge_policy,
 };
 use crate::flaky::{Call, Flaky, short};
 
+mod tasks;
+
 /// How many steps one seed runs before it settles.
-const STEPS: u64 = 400;
+const STEPS: u64 = 600;
 const RUNNERS: usize = 3;
 const MAX_ORDERS: usize = 6;
 /// How many steps settling may take before what is left counts as lost.
@@ -92,6 +94,8 @@ struct Outside {
     charged: BTreeMap<Uuid, BTreeSet<Uuid>>,
     printed: BTreeMap<Uuid, u32>,
     held: Vec<Arc<Mutex<Held>>>,
+    /// The call this step made: its action row's id.
+    called: Option<Uuid>,
 }
 
 type Shared = Arc<Mutex<Outside>>;
@@ -118,6 +122,7 @@ static STEP: AtomicU64 = AtomicU64::new(0);
 
 fn call(outside: &Shared, action: &str, key: Uuid, params: &Value) -> BoxFuture<ActionAnswer> {
     let mut o = outside.lock().unwrap();
+    o.called = Some(key);
     let mode = if o.calm { 0 } else { o.rng.below(10) };
     // A key it charged before answers that charge, never "try later": the
     // payment system keeps each key's answer, as an at-least-once call needs.
@@ -196,6 +201,7 @@ fn now<T: Send>(fut: impl Future<Output = T> + Send) -> T {
     }
 }
 
+type Handle = (Arc<Engine<Flaky<MemoryStore>>>, Arc<Flaky<MemoryStore>>);
 type TickFuture = BoxFuture<Result<Tick, Error>>;
 
 struct Runner {
@@ -220,6 +226,8 @@ struct Seen {
     /// once an order is charged, not while none is.
     checked: BTreeSet<&'static str>,
     broken: Option<&'static str>,
+    /// `Sim::lost`, as this step leaves it.
+    lost: Vec<bool>,
 }
 
 struct Sim {
@@ -234,6 +242,12 @@ struct Sim {
     orders: Vec<Order>,
     /// The runners still to tick in this round of settling.
     round: Vec<usize>,
+    /// Each order's receipt row as the step before left it: whether its
+    /// print was taken over from a lease that ran out.
+    lost: Vec<bool>,
+    /// The runner this step drove.
+    driven: String,
+    tasks: tasks::Tasks,
 }
 
 impl Sim {
@@ -245,27 +259,33 @@ impl Sim {
             charged: BTreeMap::new(),
             printed: BTreeMap::new(),
             held: Vec::new(),
+            called: None,
         }));
         let (pay, find, print) = (outside.clone(), outside.clone(), outside.clone());
         let model = Arc::new(
-            Model::new()
-                .command::<PlaceOrder>()
-                .command::<PayOrder>()
-                .command::<CancelOrder>()
-                .command::<ExpireOrder>()
-                .process::<CheckoutProcess>()
-                .process::<ReceiptProcess>()
-                .action("payment.charge", charge_policy(), move |key, params| {
-                    call(&pay, "payment.charge", key, &params)
-                })
-                .action("payment.find", charge_policy(), move |key, params| {
-                    call(&find, "payment.find", key, &params)
-                })
-                .action(
-                    "printer.print",
-                    ActionPolicy::default(),
-                    move |key, params| call(&print, "printer.print", key, &params),
-                ),
+            tasks::types().fold(
+                Model::new()
+                    .command::<PlaceOrder>()
+                    .command::<PayOrder>()
+                    .command::<CancelOrder>()
+                    .command::<ExpireOrder>()
+                    .process::<CheckoutProcess>()
+                    .process::<ReceiptProcess>()
+                    .process::<PrintProcess>()
+                    .process::<DeliveryProcess>()
+                    .action("payment.charge", charge_policy(), move |key, params| {
+                        call(&pay, "payment.charge", key, &params)
+                    })
+                    .action("payment.find", charge_policy(), move |key, params| {
+                        call(&find, "payment.find", key, &params)
+                    })
+                    .action(
+                        "printer.print",
+                        ActionPolicy::default(),
+                        move |key, params| call(&print, "printer.print", key, &params),
+                    ),
+                Model::task,
+            ),
         );
         let clock = Arc::new(ManualClock::new(START));
         let store = Arc::new(MemoryStore::new());
@@ -281,31 +301,38 @@ impl Sim {
             restarts: 0,
             orders: Vec::new(),
             round: Vec::new(),
+            lost: Vec::new(),
+            driven: String::new(),
+            tasks: tasks::Tasks::default(),
         };
         for _ in 0..RUNNERS {
             let r = sim.runner();
             sim.runners.push(r);
         }
+        sim.hire();
         sim
     }
 
     fn runner(&mut self) -> Runner {
         self.restarts += 1;
         let holder = format!("runner-{}", self.restarts);
-        let flaky = Arc::new(Flaky::new(self.store.clone()).pausing(pause));
-        let engine = Engine::new(
-            flaky.clone(),
-            self.model.clone(),
-            self.clock.clone(),
-            holder.as_str(),
-        );
+        let (engine, flaky) = self.handle(&holder);
         Runner {
             holder,
-            engine: Arc::new(engine),
+            engine,
             flaky,
             tick: None,
             stopped: false,
         }
+    }
+
+    /// The shop's engine for `holder`, on a handle that pauses after each
+    /// store write and faults on cue.
+    fn handle(&self, holder: &str) -> Handle {
+        let flaky = Arc::new(Flaky::new(self.store.clone()).pausing(pause));
+        let (model, clock) = (self.model.clone(), self.clock.clone());
+        let engine = Engine::new(flaky.clone(), model, clock, holder);
+        (Arc::new(engine), flaky)
     }
 
     /// Runs the seed: every step, then settling, one JSON line each, and
@@ -326,7 +353,7 @@ impl Sim {
             if !self.report(step, &event) {
                 return;
             }
-            if self.round.is_empty() && self.orders.iter().all(|o| self.finished(o)) {
+            if self.round.is_empty() && self.all_finished() {
                 println!("{}", json!({ "verdict": "pass", "steps": step }));
                 return;
             }
@@ -335,8 +362,17 @@ impl Sim {
     }
 
     /// Prints the step and whether every invariant holds after it.
-    fn report(&self, step: u64, event: &str) -> bool {
-        let seen = self.seen();
+    fn report(&mut self, step: u64, event: &str) -> bool {
+        let mut seen = self.seen();
+        if let Some(holds) = self.tasks_seen() {
+            let name = "task_ends_as_action_does";
+            seen.checked.insert(name);
+            seen.broken = seen.broken.or((!holds).then_some(name));
+        }
+        let (tasks, paced) = self.tasks_state();
+        seen.state["tasks"] = tasks;
+        seen.state["paced"] = paced;
+        self.lost = seen.lost;
         println!(
             "{}",
             json!({ "step": step, "event": event, "state": seen.state, "checked": seen.checked })
@@ -352,6 +388,9 @@ impl Sim {
 
     /// One event, chosen from the seed.
     fn step(&mut self) -> String {
+        if self.rng.below(3) == 0 {
+            return self.task_step();
+        }
         let i = self.rng.below(RUNNERS as u64) as usize;
         match self.rng.below(100) {
             0..10 if self.orders.len() < MAX_ORDERS => self.place(),
@@ -446,6 +485,7 @@ impl Sim {
             r.tick = Some(Box::pin(async move { engine.tick().await }));
         }
         let r = &mut self.runners[i];
+        self.driven.clone_from(&r.holder);
         let fut = r.tick.as_mut().expect("a tick to drive");
         let Some(result) = drive(fut) else {
             // A step, or a call whose answer is held, which is a step too.
@@ -475,16 +515,25 @@ impl Sim {
         for i in 0..RUNNERS {
             self.runners[i] = self.runner();
         }
+        self.hire();
     }
 
     /// A step of settling: rounds of the clock moving past every lease,
-    /// then every runner's tick to its end, a step at a time.
+    /// then every runner's tick to its end and a task for each worker, a
+    /// step at a time.
     fn settle_step(&mut self) -> String {
         let Some(&i) = self.round.first() else {
             self.clock.advance(61_000);
-            self.round = (0..RUNNERS).collect();
+            self.round = (0..RUNNERS + tasks::WORKERS).collect();
             return "settle: clock +61000ms".into();
         };
+        if let Some(worker) = i.checked_sub(RUNNERS) {
+            let (event, over) = self.settle_work(worker);
+            if over {
+                self.round.remove(0);
+            }
+            return event;
+        }
         let event = self.tick(i);
         if self.runners[i].tick.is_none() || event.ends_with(" waits") {
             self.round.remove(0);
@@ -492,21 +541,20 @@ impl Sim {
         event
     }
 
-    fn finished(&self, o: &Order) -> bool {
-        [o.checkout, o.receipt].iter().all(|p| {
-            now(self.front.process(*p))
-                .map(|v| v.finished.is_some())
-                .unwrap_or(false)
-        })
+    fn all_finished(&self) -> bool {
+        let orders = self.orders.iter().flat_map(|o| [o.checkout, o.receipt]);
+        orders
+            .chain(self.task_processes())
+            .all(|p| now(self.front.process(p)).is_ok_and(|v| v.finished.is_some()))
     }
 
     /// The state the invariants read, and the first invariant broken.
     fn seen(&self) -> Seen {
-        let outside = self.outside.lock().unwrap();
+        let mut outside = self.outside.lock().unwrap();
         let mut broken = None;
         let mut checked = BTreeSet::new();
-        let mut orders = Vec::new();
-        for o in &self.orders {
+        let (mut orders, mut lost) = (Vec::new(), Vec::new());
+        for (i, o) in self.orders.iter().enumerate() {
             let charged = outside.charged.get(&o.id).map_or(0, BTreeSet::len);
             let printed = *outside
                 .printed
@@ -520,6 +568,7 @@ impl Sim {
             let receipt = self.process(o.receipt, "print", &["print"]);
             let done = |s: &Standing| matches!(s.outcome, Some(Outcome::Ok(_)));
             let failed = |s: &Standing| matches!(s.outcome, Some(Outcome::Failed(_)));
+            let was_lost = self.lost.get(i) == Some(&true);
             // Each invariant, the state it is about, and whether it holds.
             let checks = [
                 ("charged_once", charged >= 1, charged <= 1),
@@ -529,6 +578,11 @@ impl Sim {
                 ("unknown_never_done", done(&receipt), printed == 1),
                 ("failed_never_done", failed(&checkout), charged == 0),
                 ("failed_never_done", failed(&receipt), printed == 0),
+                (
+                    "lost_answer_at_most_once_ends_unknown",
+                    was_lost && receipt.outcome.is_some(),
+                    matches!(receipt.outcome, Some(Outcome::Unknown(_))),
+                ),
                 (
                     "nothing_lost",
                     !(checkout.finished && receipt.finished),
@@ -541,6 +595,7 @@ impl Sim {
                     broken = broken.or(Some(name));
                 }
             }
+            lost.push(receipt.state["action"]["taken_over"] == true);
             orders.push(json!({
                 "over": o.total > LIMIT,
                 "charged": charged,
@@ -550,6 +605,16 @@ impl Sim {
                 "checkout": checkout.state,
                 "receipt": receipt.state,
             }));
+        }
+        // A call leaves its row as it was, so the row shows whose lease it
+        // was made under.
+        if let Some(key) = outside.called.take() {
+            let name = "no_call_after_takeover";
+            checked.insert(name);
+            let row = self.work(WorkKind::Action, key);
+            if row.and_then(|r| r.holder).as_ref() != Some(&self.driven) {
+                broken = broken.or(Some(name));
+            }
         }
         let runners: Vec<Value> = self
             .runners
@@ -577,6 +642,7 @@ impl Sim {
             }),
             checked,
             broken,
+            lost,
         }
     }
 

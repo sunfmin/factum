@@ -1,0 +1,10 @@
+{
+  "tree": "337e600e9c0f396c54ec804c0400f61b86de79dd+d1fba762150c532c",
+  "lines": 90,
+  "serves": "factum#140",
+  "considered": "reading the checkpoint again in the engine after each read (misses a rebuild there and back); a new type for the version and tables a projection was built by (Checkpoint and StoreError::Stale serve); Batch.version (deleted: Batch.from is the checkpoint)",
+  "reviewer": "agy:40f704be-2bcf-4066-a5b2-6650b05a8196:gemini-4-neon-high",
+  "author": "claude-code:4cd2ebcf-2f6c-526a-98da-5628d8d0156b:opus",
+  "cut": "crates/store/src/lib.rs, crates/store/src/memory.rs, crates/sealed/src/lib.rs: give Store::query a default implementation delegating to self.rows and factum_core::answer and delete the identical overrides in MemoryStore and SealedStore; crates/conformance/src/scenarios.rs: in a_projection_rebuilt_under_a_read_is_not_served, assert T::default() inside unbuilt and fold the repeated world().await plus flaky.race_on_read(rebuild) setup across the four read checks into a helper; crates/conformance/src/sim.rs, crates/conformance/src/sim/tasks.rs: collapse the duplicate process-finished check in Sim::finished and Sim::tasks_finished into one helper.",
+  "answer": "All three made: Store::query has a default that MemoryStore and SealedStore use; the scenario's four reads go through one helper; one all_finished covers orders and tasks."
+}

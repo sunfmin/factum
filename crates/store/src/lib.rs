@@ -25,7 +25,8 @@ pub enum StoreError {
     LeaseLost,
     /// A projection batch was made from a checkpoint that has moved, or
     /// resolves a dead letter that is gone: another projector got there
-    /// first. Nothing of the batch was written.
+    /// first, and nothing of the batch was written. Or a projection was
+    /// rebuilt by other code since a read of it judged its checkpoint.
     Stale(String),
     /// A row op names a table its projection did not declare when it was
     /// last built. Nothing of the batch was written.
@@ -144,6 +145,17 @@ pub struct Checkpoint {
     pub stopped: bool,
 }
 
+/// Decides whether a read of `projection` answers, the way every store
+/// must, in the read's own transaction: `Stale` unless its checkpoint
+/// `now` was built as `at`, the one the engine judged, by the same version
+/// with the same tables. It may have moved on.
+pub fn check_read(projection: &str, now: Option<&Checkpoint>, at: &Checkpoint) -> Result<()> {
+    if now.is_some_and(|c| c.version == at.version && c.schema == at.schema) {
+        return Ok(());
+    }
+    Err(StoreError::Stale(projection.to_string()))
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeadLetter {
     pub projection: String,
@@ -159,9 +171,9 @@ pub struct DeadLetter {
 #[derive(Clone, Debug)]
 pub struct Batch {
     pub projection: String,
-    pub version: u32,
-    /// `Stale` unless the checkpoint is here.
-    pub from: Position,
+    /// `Stale` unless this is the checkpoint: where it stands, and the
+    /// version and tables that built it.
+    pub from: Checkpoint,
     pub to: Position,
     pub ops: Vec<RowOp>,
     /// New dead letters.
@@ -261,28 +273,37 @@ pub trait Store: Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Writes the batch, all of it or none: `Stale` unless the checkpoint is
-    /// at the batch's version and `from` and every resolved dead letter is
+    /// the batch's `from` and every resolved dead letter is
     /// there; `Undeclared` if an op names a table the projection was not
     /// built with.
     fn apply_projection(&self, batch: Batch) -> impl Future<Output = Result<()>> + Send;
 
     /// Answers a query over one of the projection's tables. The engine has
-    /// checked that it names only declared columns.
+    /// checked that it names only declared columns; a store with an index
+    /// of its own answers it there. `Stale`, as every read below, if the projection was not built as `at` ([`check_read`]).
     fn query(
         &self,
         projection: &str,
+        at: &Checkpoint,
         query: &Query,
-    ) -> impl Future<Output = Result<Vec<(String, Value)>>> + Send;
+    ) -> impl Future<Output = Result<Vec<(String, Value)>>> + Send {
+        async move {
+            let rows = self.rows(projection, at, &query.table).await?;
+            Ok(factum_core::answer(rows, query))
+        }
+    }
 
     fn rows(
         &self,
         projection: &str,
+        at: &Checkpoint,
         table: &str,
     ) -> impl Future<Output = Result<Vec<(String, Value)>>> + Send;
 
     fn row(
         &self,
         projection: &str,
+        at: &Checkpoint,
         table: &str,
         key: &str,
     ) -> impl Future<Output = Result<Option<Value>>> + Send;
@@ -290,6 +311,7 @@ pub trait Store: Send + Sync + 'static {
     fn dead_letters(
         &self,
         projection: &str,
+        at: &Checkpoint,
     ) -> impl Future<Output = Result<Vec<DeadLetter>>> + Send;
 }
 
@@ -323,18 +345,17 @@ pub fn check_unit(
 }
 
 /// Decides whether a batch applies, the way every store must: `Stale` unless
-/// the checkpoint is at the batch's version and `from` and every resolved
-/// dead letter is there, then `Undeclared` if an op names a table the
-/// projection was not built with. The store supplies its checkpoint's
-/// version and position, whether a dead letter (by event) is there, and
+/// the checkpoint is the batch's `from` and every resolved dead letter is
+/// there, then `Undeclared` if an op names a table the projection was not
+/// built with. The store supplies its checkpoint, whether a dead letter (by event) is there, and
 /// whether a table is declared.
 pub fn check_batch(
     batch: &Batch,
-    at: Option<(u32, Position)>,
+    at: Option<&Checkpoint>,
     mut dead: impl FnMut(Uuid) -> Result<bool>,
     mut declared: impl FnMut(&str) -> Result<bool>,
 ) -> Result<()> {
-    let mut stale = at != Some((batch.version, batch.from));
+    let mut stale = at != Some(&batch.from);
     for e in &batch.resolved {
         stale = stale || !dead(*e)?;
     }
