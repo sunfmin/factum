@@ -216,7 +216,8 @@ name = "claim-takes-due-unleased-rows"
 says = "`claim(kind, names, now, holder, lease, limit)` — due rows no live lease holds, oldest due first; of rows sharing a name and ordering key only the first put, and not before its pace."
 source = "docs/adr/0010-the-store-contract-for-the-log-and-the-work.md:19"
 check = ["test two_runners_take_each_step_once, a_runner_that_dies_loses_its_process_to_another, tasks_with_one_ordering_key_run_one_at_a_time_paced"]
-why = "which rows a claim takes is each store's one query, held to the scenarios on every store; across orders the simulation and the model keep what rests on it as charged_once and paid_once (docs/adr/0015-a-seeded-simulation-and-a-model-keep-the-same-promises.md:17), the model's Claimed being claim_row"
+why_forever = true
+why = "a claim is one store transaction, alone under the store's one lock (the in-memory store's mutex, SQLite's BEGIN IMMEDIATE, the sealed file's exclusive lock): it picks its rows from the rows and the now it is given, so no order of runners comes between the pick and the lease; what an order of claims leads to, the simulation and the models keep"
 
 [[promise]]
 name = "renew-only-a-live-lease"
