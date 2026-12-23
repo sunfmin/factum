@@ -15,7 +15,7 @@ spec = "models/ExactlyOnce.tla"
 config = "models/ExactlyOnce.cfg"
 limit = 120
 
-commit = "bb0ca09cb2cd8f96d38bfa0cc5946821db41503a"
+commit = "61fc1d4725f9c571e221655ac1c5d0ee700ea317"
 covers = [
   { action = "Place", file = "crates/conformance/src/sim.rs", function = "Sim::place" },
   { action = "ClaimAdvance", file = "crates/engine/src/work.rs", function = "Engine::advance_due" },
@@ -63,7 +63,7 @@ spec = "models/Tasks.tla"
 config = "models/Tasks.cfg"
 limit = 120
 
-commit = "34b8169a318a80ea8e1ea197cb9ed1b16f5febe4"
+commit = "61fc1d4725f9c571e221655ac1c5d0ee700ea317"
 covers = [
   { action = "Queue", file = "crates/conformance/src/sim/tasks.rs", function = "Sim::queue" },
   { action = "Put", file = "crates/core/src/work.rs", function = "effects" },
