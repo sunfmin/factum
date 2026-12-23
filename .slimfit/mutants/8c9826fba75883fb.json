@@ -1,0 +1,40 @@
+{
+  "tree": "337e600e9c0f396c54ec804c0400f61b86de79dd+d1fba762150c532c",
+  "picker": "agy:c26b9f27-7513-42e1-a516-9bd1544e2a8d:gemini-4-neon-high",
+  "author": "claude-code:4cd2ebcf-2f6c-526a-98da-5628d8d0156b:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/store/src/lib.rs:153:52: replace && with || in check_read",
+        "why": "Accepts a raced read whenever either version or schema still matches the rebuilt checkpoint, testing both halves of the new read guard.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/store/src/lib.rs:358:5: replace check_batch -> Result<()> with Ok(())",
+        "why": "Disables the batch checkpoint, dead-letter, and table guard that now compares the full Checkpoint across every store.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/engine/src/projector.rs:164:30: replace == with != in Engine<S>::table",
+        "why": "Inverts declared-table lookup in the new Engine::table guard, which on a multi-table projection would accept undeclared table names.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/engine/src/projector.rs:433:64: replace == with != in Engine<S>::retry_dead_letter",
+        "why": "Inverts dead-letter matching inside the reworked stale-retry loop, picking another dead letter or returning no_dead_letter instead of retrying.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/store/src/memory.rs:370:62: replace == with != in <impl Store for MemoryStore>::dead_letters",
+        "why": "Inverts the projection-name filter in the rewritten MemoryStore::dead_letters, testing that dead letters stay isolated per projection.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 204
+}
