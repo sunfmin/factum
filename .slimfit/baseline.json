@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5648,
-      "test_lines": 5566,
-      "tests": 269,
+      "prod_lines": 5738,
+      "test_lines": 6018,
+      "tests": 272,
       "failures": 0,
       "test_seconds": 2.64,
-      "covered_lines": 3714,
+      "covered_lines": 3809,
       "uncovered_lines": 73
     }
   },
@@ -380,12 +380,6 @@
     },
     {
       "suite": "rust",
-      "test": "factum-sqlite::conformance::every_store_says_what_it_refused",
-      "hash": "a220b6b78dd317f7",
-      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
-    },
-    {
-      "suite": "rust",
       "test": "factum-sealed::conformance::a_fill_sets_only_the_fields_a_row_lacks",
       "hash": "7ff5250ea9e3a378",
       "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
@@ -401,24 +395,6 @@
       "test": "factum-sealed::conformance::a_sample_holds_a_new_next_to_old_progress",
       "hash": "1d30e5f4e9312596",
       "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-conformance::memory, factum-sealed::conformance), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
-    },
-    {
-      "suite": "rust",
-      "test": "factum-sealed::conformance::every_store_refuses_rows_of_an_undeclared_table",
-      "hash": "9d7dcc0bf131957e",
-      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
-    },
-    {
-      "suite": "rust",
-      "test": "factum-sealed::conformance::every_store_says_what_it_refused",
-      "hash": "a220b6b78dd317f7",
-      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sqlite::conformance, factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
-    },
-    {
-      "suite": "rust",
-      "test": "factum-sealed::conformance::rows_stay_apart_under_names_that_prefix_each_other",
-      "hash": "1cc2c315decf2399",
-      "reason": "same-shape: its group is this one scenario instantiated by suite! once per store (factum-sealed::conformance, factum-conformance::memory), one body and no literal to tabulate; the store under it is what it checks. Every scenario runs on every store (CLAUDE.md, ADR 0014), and a table over stores saves no CPU and hides which store broke"
     },
     {
       "suite": "rust",
@@ -863,6 +839,36 @@
       "test": "factum-conformance::memory::a_task_whose_lease_ran_out_is_taken_over",
       "hash": "4122c0e973065d1b",
       "reason": "Its assertions are not in a_worker_claims_heartbeats_and_finishes_a_task: a lease that ran out is refused on heartbeat and finish (lease_lost), the next claim is attempt 2 and reads as taken over, and the second holder's answer completes the process. Folding them in would make the other test's holder lose its lease, changing what it checks (a heartbeat keeps the task, its holder finishes it), and hide which of the two guarantees failed."
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::a_pace_is_never_cut_short_by_an_end_decided_earlier",
+      "hash": "b11d43f42e5f027b",
+      "reason": "The unique guarantee is a race: the first task's end, decided earlier, is recorded after a cancel moved the clock 10s on, and must not cut tokyo's pace short ('the cancelled task's end paces tokyo', then the third is claimed). tasks_with_one_ordering_key_run_one_at_a_time_paced ends one task with no race and a fixed end time; injecting this race would change what it checks. No assertion maps."
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sealed::conformance::a_pace_is_never_cut_short_by_an_end_decided_earlier",
+      "hash": "b11d43f42e5f027b",
+      "reason": "The unique guarantee is a race: the first task's end, decided earlier, is recorded after a cancel moved the clock 10s on, and must not cut tokyo's pace short ('the cancelled task's end paces tokyo', then the third is claimed). tasks_with_one_ordering_key_run_one_at_a_time_paced ends one task with no race and a fixed end time; injecting this race would change what it checks. No assertion maps."
+    },
+    {
+      "suite": "rust",
+      "test": "factum-conformance::memory::a_pace_is_never_cut_short_by_an_end_decided_earlier",
+      "hash": "b11d43f42e5f027b",
+      "reason": "The unique guarantee is a race: the first task's end, decided earlier, is recorded after a cancel moved the clock 10s on, and must not cut tokyo's pace short ('the cancelled task's end paces tokyo', then the third is claimed). tasks_with_one_ordering_key_run_one_at_a_time_paced ends one task with no race and a fixed end time; injecting this race would change what it checks. No assertion maps."
+    },
+    {
+      "suite": "rust",
+      "test": "factum-sqlite::conformance::rows_stay_apart_under_names_that_prefix_each_other",
+      "hash": "fb283e950142d07a",
+      "reason": "Checks the store itself: rows of p/p2 and t/t2, whose names prefix each other, stay apart in rows and query, in key order, and dropping p leaves p2's, on reopen too. a_rolled_back_version_rebuilds_a_projection_on_purpose has one projection with one table and checks versions and refusals: no assertion maps, and its engine-built world cannot name such tables."
+    },
+    {
+      "suite": "rust",
+      "test": "factum-conformance::memory::a_projection_that_writes_an_undeclared_table_fails_the_event",
+      "hash": "d047b396f095c613",
+      "reason": "Checks that a write to an undeclared table dead-letters the event with 'does not declare', that the order after it is still listed, and that reading the stray table is invalid_query. a_projection_that_stops_holds_until_rebuilt has a projection that stops at its dead letter, so nothing after it is listed: the setups conflict. Same verdict as its sqlite instance."
     }
   ],
   "kept_files": [
@@ -958,7 +964,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 73,
-      "test_seconds": 10.748
+      "test_seconds": 10.697
     }
   }
 }
