@@ -951,6 +951,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "The log's vocabulary: plain value types (Instant, Version, Position, StreamId, By, Meta, NewEvent, Event, Recorded, Rejection, codes) with no behaviour to hide, no pass-through and no tests reaching past an interface; its 5 commits in 90 days each added a field or a doc line its users needed (factum#25, #42, #127). Nothing to deepen."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/sealed/src/lib.rs",
+      "prod_lines": 304,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Already deep: callers see SealedStore::open, path and the Store trait; behind them sit the sealed file (file.rs), its fold (state.rs) and owner-only access (access.rs). This file only turns each Store method into one short read or write under the file lock, and the rules every store shares (check_unit, check_batch, check_read, apply_op, claim_row/wake_row/release_row, read_answer, table_rows/drop_rows) are already factum-store's. Its 7 commits in 90 days are the store's creation and rules moving out to that one home. No pass-through module, and tests cross only the Store seam (conformance scenarios)."
     }
   ],
   "kept_levels": [
