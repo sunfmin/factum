@@ -959,6 +959,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Already deep: callers see SealedStore::open, path and the Store trait; behind them sit the sealed file (file.rs), its fold (state.rs) and owner-only access (access.rs). This file only turns each Store method into one short read or write under the file lock, and the rules every store shares (check_unit, check_batch, check_read, apply_op, claim_row/wake_row/release_row, read_answer, table_rows/drop_rows) are already factum-store's. Its 7 commits in 90 days are the store's creation and rules moving out to that one home. No pass-through module, and tests cross only the Store seam (conformance scenarios)."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/sqlite/src/tables.rs",
+      "prod_lines": 276,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Already deep: six crate-private functions (checkpoint, reset, apply, dead_letters, row, query) hide a projection's whole SQL: table and index naming and quoting, generated columns, the declared-table registry, batch application, dead letters, filter and order building, JSON to SQLite scalars. Its 5 commits in 90 days brought that concept together here (tables, then checkpoint and dead letters, then every row read through one query); splitting it would spread it again. What must be alike in every store (check_batch, apply_op, op_target) is factum-store's. Tests reach it only through the Store seam."
     }
   ],
   "kept_levels": [
