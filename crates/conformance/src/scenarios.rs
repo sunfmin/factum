@@ -1937,7 +1937,7 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
     let w = World::with_orders(b, OrderList::failing_on(13));
     let e = w.engine("a");
     let o = place(&e, 500).await;
-    place(&e, 13).await;
+    let bad = place(&e, 13).await;
     e.settle().await.unwrap();
     assert_eq!(listed(&e).await.len(), 1);
     let dead = e.dead_letters("orders").await.unwrap()[0].event;
@@ -1958,11 +1958,23 @@ pub async fn a_read_never_serves_rows_another_version_built<B: Backend>(b: &B) {
             .unwrap()
             .is_empty()
     );
+    assert!(v2.dead_letters("orders").await.unwrap().is_empty());
+    assert_eq!(
+        refused(v2.retry_dead_letter("orders", dead).await),
+        codes::UNKNOWN,
+        "a dead letter the old version left is not the new one's to retry"
+    );
     assert_eq!(
         listed(&e).await.len(),
         1,
         "a read writes nothing: the old version's rows stand until a rebuild"
     );
+    assert_eq!(
+        e.dead_letters("orders").await.unwrap().len(),
+        1,
+        "the refused retry wrote nothing to the old version"
+    );
+    assert_eq!(listing(&e, bad).await, None);
     assert!(
         v2.tick().await.unwrap().done > 0,
         "the new version rebuilds"
@@ -2586,32 +2598,6 @@ pub async fn a_stopped_projection_goes_on_once_its_dead_letter_is_retried<B: Bac
     place(&fixed, 15).await;
     fixed.settle().await.unwrap();
     assert_eq!(listed(&fixed).await.len(), 4);
-}
-
-pub async fn a_dead_letter_another_version_left_is_not_retried<B: Backend>(b: &B) {
-    let w = World::with_orders(b, OrderList::failing_on(13));
-    let e = w.engine("a");
-    let bad = place(&e, 13).await;
-    e.settle().await.unwrap();
-    let dead = e.dead_letters("orders").await.unwrap()[0].event;
-
-    let v2 = w.engine_with(w.shop(OrderList::at_version(2)), "b");
-    assert!(v2.dead_letters("orders").await.unwrap().is_empty());
-    assert_eq!(
-        refused(v2.retry_dead_letter("orders", dead).await),
-        "unknown"
-    );
-    assert_eq!(
-        e.dead_letters("orders").await.unwrap().len(),
-        1,
-        "nothing written to the old version"
-    );
-    assert_eq!(listing(&e, bad).await, None);
-    v2.settle().await.unwrap();
-    assert!(
-        listing(&v2, bad).await.is_some(),
-        "the rebuild projects it with the code running now"
-    );
 }
 
 pub async fn a_dead_letter_retry_that_loses_a_race_tries_again<B: Backend>(b: &B) {

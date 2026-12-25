@@ -306,7 +306,7 @@ check = ["test a_read_never_serves_rows_another_version_built"]
 name = "a-read-answers-other-code-unbuilt"
 says = "every read (`query`, `rows`, `row`, `dead_letters`, a retry) takes a projection as it stands and answers one built by older code as not yet built."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried, a_projection_rebuilt_under_a_read_is_not_served"]
+check = ["test a_read_never_serves_rows_another_version_built, a_projection_rebuilt_under_a_read_is_not_served"]
 why_forever = true
 why = "a read is one store transaction, alone under the store's lock or on one snapshot of the file: it checks that the projection is built as the engine judged it, and reads, in the same step, so no order of programs comes between; the scenario lines up a rebuild after the engine judged it"
 
@@ -314,7 +314,7 @@ why = "a read is one store transaction, alone under the store's lock or on one s
 name = "no-rows-of-another-version"
 says = "A read thus never serves, nor a retry writes to, rows another version made."
 source = "docs/adr/0008-a-read-never-rebuilds.md:8"
-check = ["test a_read_never_serves_rows_another_version_built, a_dead_letter_another_version_left_is_not_retried, a_projection_rebuilt_under_a_read_is_not_served"]
+check = ["test a_read_never_serves_rows_another_version_built, a_projection_rebuilt_under_a_read_is_not_served"]
 why_forever = true
 why = "a read and a retry's batch are each one store transaction that checks which code built the projection and reads or writes its rows in the same step, so no order of programs comes between; the scenario lines up a rebuild after the engine judged it, before each"
 
