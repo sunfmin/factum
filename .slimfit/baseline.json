@@ -967,6 +967,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Already deep: six crate-private functions (checkpoint, reset, apply, dead_letters, row, query) hide a projection's whole SQL: table and index naming and quoting, generated columns, the declared-table registry, batch application, dead letters, filter and order building, JSON to SQLite scalars. Its 5 commits in 90 days brought that concept together here (tables, then checkpoint and dead letters, then every row read through one query); splitting it would spread it again. What must be alike in every store (check_batch, apply_op, op_target) is factum-store's. Tests reach it only through the Store seam."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/core/src/work.rs",
+      "prod_lines": 249,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Already deep: one concept, the work row, with one home for what an event implies (effects) and for its payload's encoding (written by effects, read only by call, wait and input, a row that does not decode being an error). The rest is the plain vocabulary stores and engine share (WorkKind, Work, WorkChange). Its 5 commits in 90 days moved the payload's codec in here and followed behaviour changes; splitting rows from effects would part the writer of a payload from its reader. No pass-through, and tests reach it only through conformance scenarios."
     }
   ],
   "kept_levels": [
