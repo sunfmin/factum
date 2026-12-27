@@ -13,9 +13,15 @@
   needs a crash or a race uses `Flaky`.
 - A new scenario must fail when the rule it guards is broken: break the
   rule, see it fail, restore.
-- `./gate.sh` must pass before every commit: line budgets, `cargo fmt`,
-  clippy with warnings denied, every scenario on every store (`slimfit check`).
+- Work in one directory on one branch. Before committing, run only the
+  tests for your change. The director runs `./gate.sh` once on the combined
+  work and pushes the default branch directly if it passes. File leftover
+  work as GitHub issues.
 - Key derivations in `crates/core/src/keys.rs` are bizkernel's byte for
   byte; changing one breaks the keys already in logs.
-- Each change follows `slimfit next`'s loop and the rule for its mutants
-  in `slimfit help factorium` (run `slimfit help` for the rest).
+- Follow the `slimfit next` loop. When a change needs a mutants record,
+  save the output of `slimfit check --mutants` in `.slimfit/out/mutants.json`.
+  The director uses `ringmaster start` to have a second agent pick mutants.
+  Give it only the goal in `slimfit help picker`, the diff and the listing.
+  Run only its picks at background priority and commit the record from
+  `slimfit record-mutants`.

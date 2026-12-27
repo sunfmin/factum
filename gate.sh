@@ -1,5 +1,5 @@
 #!/bin/sh
-# The checks every change passes. Fast enough to run before each commit.
+# The director runs these checks once before pushing the default branch.
 set -eu
 cd "$(dirname "$0")"
 
